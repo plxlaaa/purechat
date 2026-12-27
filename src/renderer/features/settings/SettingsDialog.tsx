@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import {
-  Check, Download, Eye, EyeOff, KeyRound, Loader2, Pencil, Plus, RefreshCw, Trash2
+  ArrowLeft, Check, Download, Eye, EyeOff, Info, Loader2, Pencil, Plus,
+  RefreshCw, Server, ShieldCheck, SlidersHorizontal, Trash2
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ApiFormat, Provider } from '@shared/types'
 import { useApp } from '@/state/store'
-import { cn, newId } from '@/lib/utils'
+import { newId } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,7 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
 import { Logo } from '@/components/Logo'
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle
+  Dialog, DialogContent, DialogDescription, DialogTitle
 } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -34,6 +35,10 @@ interface Draft {
   modelsText: string
 }
 const EMPTY: Draft = { id: null, name: '', baseUrl: '', apiKey: '', format: 'auto', modelsText: '' }
+
+function formatLabel(f: ApiFormat): string {
+  return f === 'auto' ? '自动' : f === 'chat' ? 'Chat' : 'Responses'
+}
 
 function ProvidersTab(): React.ReactElement {
   const providers = useApp((s) => s.providers)
@@ -83,65 +88,97 @@ function ProvidersTab(): React.ReactElement {
 
   if (draft) {
     return (
-      <div className="space-y-3.5">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>名称</Label>
-            <Input value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder="例如：我的中转站" autoFocus />
-          </div>
-          <div className="space-y-1.5">
-            <Label>接口格式</Label>
-            <Select value={draft.format} onValueChange={(v) => patch({ format: v as ApiFormat })}>
-              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="auto">自动探测（推荐）</SelectItem>
-                <SelectItem value="chat">Chat Completions (/v1)</SelectItem>
-                <SelectItem value="responses">Responses API (/v1)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label>Base URL</Label>
-          <Input value={draft.baseUrl} onChange={(e) => patch({ baseUrl: e.target.value })} placeholder="https://api.example.com 或 https://api.example.com/v1" className="font-mono text-[13px]" />
-        </div>
-        <div className="space-y-1.5">
-          <Label>API Key</Label>
-          <div className="relative">
-            <Input
-              type={showKey ? 'text' : 'password'}
-              value={draft.apiKey}
-              onChange={(e) => patch({ apiKey: e.target.value })}
-              placeholder="sk-…"
-              className="pr-9 font-mono text-[13px]"
-            />
-            <button
-              type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-ink-3 hover:text-ink"
-              onClick={() => setShowKey(!showKey)}
-              aria-label={showKey ? '隐藏密钥' : '显示密钥'}
-            >
-              {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-            </button>
-          </div>
-          <p className="text-[11.5px] text-ink-3">密钥仅保存在本机，并使用系统级加密（Windows DPAPI）存储。</p>
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label>模型列表（每行一个）</Label>
-            <Button variant="outline" size="sm" onClick={() => void fetchModels()} disabled={fetching}>
-              {fetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} 从接口拉取
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" className="px-2" onClick={() => setDraft(null)}>
+              <ArrowLeft /> 返回
             </Button>
+            <span className="text-[13.5px] font-semibold text-ink">{draft.id ? '编辑中转站' : '新增中转站'}</span>
           </div>
-          <Textarea
-            rows={5}
-            value={draft.modelsText}
-            onChange={(e) => patch({ modelsText: e.target.value })}
-            placeholder={'gpt-5.2\ngpt-5.1-codex\n…也可在聊天时手动输入模型名'}
-            className="font-mono text-[13px]"
-          />
+          <span className="text-[11.5px] text-ink-3">支持 OpenAI 兼容接口与 Codex 反代</span>
         </div>
-        <div className="flex justify-end gap-2 pt-1">
+
+        <div className="space-y-4 rounded-xl border border-line bg-surface p-4">
+          <div className="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="prov-name">名称</Label>
+              <Input
+                id="prov-name"
+                value={draft.name}
+                onChange={(e) => patch({ name: e.target.value })}
+                placeholder="例如：我的中转站"
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="prov-format">接口格式</Label>
+              <Select value={draft.format} onValueChange={(v) => patch({ format: v as ApiFormat })}>
+                <SelectTrigger id="prov-format" className="h-9" aria-label="接口格式"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto">自动（先 Chat，404/405 回退 Responses）</SelectItem>
+                  <SelectItem value="chat">Chat Completions (/chat/completions)</SelectItem>
+                  <SelectItem value="responses">Responses API (/responses)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="prov-baseurl">Base URL</Label>
+            <Input
+              id="prov-baseurl"
+              value={draft.baseUrl}
+              onChange={(e) => patch({ baseUrl: e.target.value })}
+              placeholder="https://api.example.com 或 https://api.example.com/v1"
+              className="font-mono text-xs"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="prov-apikey">API Key</Label>
+            <div className="relative">
+              <Input
+                id="prov-apikey"
+                type={showKey ? 'text' : 'password'}
+                value={draft.apiKey}
+                onChange={(e) => patch({ apiKey: e.target.value })}
+                placeholder="sk-…"
+                className="pr-10 font-mono text-xs"
+              />
+              <button
+                type="button"
+                className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+                onClick={() => setShowKey(!showKey)}
+                aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+              >
+                {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+            <p className="text-[11.5px] leading-5 text-ink-3">
+              密钥仅保存在本机；Windows 下使用系统 DPAPI 加密存储，请求时只放进 Authorization 请求头。
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="prov-models">模型列表（每行一个）</Label>
+              <Button type="button" variant="outline" size="sm" onClick={() => void fetchModels()} disabled={fetching}>
+                {fetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} 从接口拉取
+              </Button>
+            </div>
+            <Textarea
+              id="prov-models"
+              rows={5}
+              value={draft.modelsText}
+              onChange={(e) => patch({ modelsText: e.target.value })}
+              placeholder={'gpt-5.2\ngpt-5.1-codex\n…也可在聊天时手动输入模型名'}
+              className="font-mono text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setDraft(null)}>取消</Button>
           <Button onClick={() => void save()}>保存中转站</Button>
         </div>
@@ -150,43 +187,90 @@ function ProvidersTab(): React.ReactElement {
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {providers.length === 0 && (
-        <div className="rounded-xl border border-dashed border-line-2 px-4 py-8 text-center text-[13px] text-ink-3">
-          还没有中转站。点击下方按钮添加你的第一个 AI 中转站。
+        <div className="rounded-xl border border-dashed border-line-2 bg-surface px-4 py-9 text-center">
+          <Server size={22} className="mx-auto text-ink-3" />
+          <div className="mt-2.5 text-[13.5px] font-medium text-ink">还没有配置中转站</div>
+          <p className="mt-1 text-xs text-ink-2">填入你的中转站 Base URL 和 API Key 即可开始使用。</p>
         </div>
       )}
+
       {providers.map((p) => (
-        <div key={p.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-            <KeyRound size={15} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-[13.5px] font-semibold text-ink">{p.name}</span>
-              <span className="shrink-0 rounded-md bg-surface-3 px-1.5 py-0.5 text-[10.5px] text-ink-2">
-                {p.format === 'auto' ? '自动' : p.format === 'chat' ? 'Chat' : 'Responses'}
-              </span>
+        <div key={p.id} className="rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-2">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-2">
+              <Server size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-[13.5px] font-semibold text-ink">{p.name}</span>
+                <span className="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-ink-2">
+                  {formatLabel(p.format)}
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-3">
+                  <span className={`h-1.5 w-1.5 rounded-full ${p.apiKey ? 'bg-mint' : 'bg-line-2'}`} />
+                  {p.apiKey ? '密钥已配置' : '未设密钥'}
+                </span>
+              </div>
+              <div className="mt-1 truncate font-mono text-xs text-ink-3" title={p.baseUrl}>{p.baseUrl}</div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {p.models.length === 0 && (
+                  <span className="text-[11.5px] text-ink-3">未配置模型列表（可在对话顶部手动输入模型名）</span>
+                )}
+                {p.models.slice(0, 6).map((m) => (
+                  <span key={m} className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] text-ink-2">
+                    {m}
+                  </span>
+                ))}
+                {p.models.length > 6 && (
+                  <span className="px-1 font-mono text-[10.5px] text-ink-3">+{p.models.length - 6}</span>
+                )}
+              </div>
             </div>
-            <div className="mt-0.5 truncate font-mono text-[11.5px] text-ink-3">{p.baseUrl}</div>
-            <div className="mt-0.5 text-[11.5px] text-ink-3">
-              {p.models.length > 0 ? `${p.models.length} 个模型：${p.models.slice(0, 3).join('、')}${p.models.length > 3 ? '…' : ''}` : '未配置模型（可手动输入）'}
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="iconSm"
+                className="h-8 w-8"
+                title="编辑"
+                aria-label={`编辑 ${p.name}`}
+                onClick={() => {
+                  setDraft({ id: p.id, name: p.name, baseUrl: p.baseUrl, apiKey: p.apiKey, format: p.format, modelsText: p.models.join('\n') })
+                  setShowKey(false)
+                }}
+              >
+                <Pencil size={14} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="iconSm"
+                title="删除"
+                aria-label={`删除 ${p.name}`}
+                className="h-8 w-8 text-danger hover:bg-danger/10 hover:text-danger"
+                onClick={() => setDeleteTarget(p)}
+              >
+                <Trash2 size={14} />
+              </Button>
             </div>
           </div>
-          <Button variant="ghost" size="iconSm" title="编辑" onClick={() => {
-            setDraft({ id: p.id, name: p.name, baseUrl: p.baseUrl, apiKey: p.apiKey, format: p.format, modelsText: p.models.join('\n') })
-            setShowKey(false)
-          }}>
-            <Pencil size={14} />
-          </Button>
-          <Button variant="ghost" size="iconSm" title="删除" className="text-danger hover:bg-danger/10" onClick={() => setDeleteTarget(p)}>
-            <Trash2 size={14} />
-          </Button>
         </div>
       ))}
-      <Button variant="outline" className="w-full" onClick={() => { setDraft({ ...EMPTY }); setShowKey(false) }}>
+
+      <Button variant="outline" className="w-full border-dashed" onClick={() => { setDraft({ ...EMPTY }); setShowKey(false) }}>
         <Plus /> 添加中转站
       </Button>
+
+      <div className="rounded-xl border border-line bg-surface-2/70 p-3.5 text-[12px] leading-5 text-ink-2">
+        <div className="mb-1.5 flex items-center gap-1.5 font-medium text-ink">
+          <ShieldCheck size={14} className="text-mint" /> 密钥与请求边界说明
+        </div>
+        <ul className="space-y-1 text-ink-3">
+          <li>· API Key 通过 Windows 系统安全存储（DPAPI）加密后保存在本机，明文只在发送请求时进入 Authorization 请求头。</li>
+          <li>· 每个中转站独立配置 Base URL 与接口格式；auto 模式仅当收到 404 / 405 时自动回退 Responses。</li>
+          <li>· 除你主动发起的模型请求与应用更新检查外，本应用不连接任何第三方统计或遥测服务。</li>
+        </ul>
+      </div>
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(o) => { if (!o) setDeleteTarget(null) }}>
         <AlertDialogContent>
@@ -208,40 +292,71 @@ function ProvidersTab(): React.ReactElement {
   )
 }
 
+const SHORTCUTS: Array<[string, string]> = [
+  ['新会话', 'Ctrl + N'],
+  ['搜索会话', 'Ctrl + K'],
+  ['展开 / 收起侧边栏', 'Ctrl + B'],
+  ['请求检查器', 'Ctrl + J'],
+  ['打开设置', 'Ctrl + ,'],
+  ['聚焦输入框', '/'],
+  ['换行', 'Shift + Enter'],
+  ['始终发送', 'Ctrl + Enter']
+]
+
 function PreferencesTab(): React.ReactElement {
   const settings = useApp((s) => s.settings)
   const saveSettings = useApp((s) => s.saveSettings)
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-[13.5px] font-medium text-ink">主题</div>
-          <div className="text-[12px] text-ink-3">左下角的昼夜开关也可以快速切换</div>
+    <div className="space-y-4">
+      <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="pref-theme" className="text-[13.5px] text-ink">主题外观</Label>
+            <div className="mt-1 text-xs text-ink-3">左下角的昼夜开关也可以快速切换</div>
+          </div>
+          <Select value={settings.theme} onValueChange={(v) => void saveSettings({ theme: v as 'light' | 'dark' | 'system' })}>
+            <SelectTrigger id="pref-theme" className="h-9 w-[140px]" aria-label="主题"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="system">跟随系统</SelectItem>
+              <SelectItem value="light">浅色</SelectItem>
+              <SelectItem value="dark">深色</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-        <Select value={settings.theme} onValueChange={(v) => void saveSettings({ theme: v as 'light' | 'dark' | 'system' })}>
-          <SelectTrigger className="h-9 w-[140px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="system">跟随系统</SelectItem>
-            <SelectItem value="light">浅色</SelectItem>
-            <SelectItem value="dark">深色</SelectItem>
-          </SelectContent>
-        </Select>
+
+        <Separator className="my-4" />
+
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="pref-send-enter" className="text-[13.5px] text-ink">Enter 发送消息</Label>
+            <div className="mt-1 text-xs leading-5 text-ink-3">
+              开启后 Enter 发送、Shift+Enter 换行；关闭后 Enter 换行，Ctrl+Enter 始终可发送
+            </div>
+          </div>
+          <Switch id="pref-send-enter" checked={settings.sendOnEnter} onCheckedChange={(c) => void saveSettings({ sendOnEnter: c })} />
+        </div>
+
+        <Separator className="my-4" />
+
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="pref-auto-update" className="text-[13.5px] text-ink">启动时自动检查更新</Label>
+            <div className="mt-1 text-xs text-ink-3">发现新版本时弹出提示，不会自动下载</div>
+          </div>
+          <Switch id="pref-auto-update" checked={settings.autoCheckUpdate} onCheckedChange={(c) => void saveSettings({ autoCheckUpdate: c })} />
+        </div>
       </div>
-      <Separator />
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-[13.5px] font-medium text-ink">Enter 发送消息</div>
-          <div className="text-[12px] text-ink-3">关闭后 Enter 换行，Ctrl+Enter 仍需手动点发送</div>
+
+      <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="text-[13px] font-semibold text-ink">键盘快捷键</div>
+        <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-2.5 max-[600px]:grid-cols-1">
+          {SHORTCUTS.map(([label, key]) => (
+            <div key={label} className="flex items-center justify-between text-xs text-ink-2">
+              <span>{label}</span>
+              <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-ink-2">{key}</kbd>
+            </div>
+          ))}
         </div>
-        <Switch checked={settings.sendOnEnter} onCheckedChange={(c) => void saveSettings({ sendOnEnter: c })} />
-      </div>
-      <Separator />
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-[13.5px] font-medium text-ink">启动时自动检查更新</div>
-          <div className="text-[12px] text-ink-3">发现新版本时弹出提示，不会自动下载</div>
-        </div>
-        <Switch checked={settings.autoCheckUpdate} onCheckedChange={(c) => void saveSettings({ autoCheckUpdate: c })} />
       </div>
     </div>
   )
@@ -257,66 +372,76 @@ function UpdateTab(): React.ReactElement {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-xl border border-line bg-surface-2 px-4 py-3">
+      <div className="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3.5">
         <div>
-          <div className="text-[13.5px] font-medium text-ink">当前版本</div>
-          <div className="font-mono text-[12px] text-ink-3">v{appInfo.version}{!appInfo.packaged && '（开发模式）'}</div>
+          <div className="text-[13.5px] font-semibold text-ink">当前版本</div>
+          <div className="mt-0.5 font-mono text-xs text-ink-3">v{appInfo.version}{!appInfo.packaged && '（开发模式）'}</div>
         </div>
         <Button onClick={() => void window.api.updater.check()} disabled={status.state === 'checking' || status.state === 'downloading'}>
           {status.state === 'checking' ? <Loader2 className="animate-spin" /> : <RefreshCw />} 检查更新
         </Button>
       </div>
 
+      {status.state === 'idle' && (
+        <div className="rounded-xl border border-line bg-surface-2/60 px-4 py-3 text-xs leading-5 text-ink-2">
+          应用内更新直接从 GitHub Releases 获取安装包。检查到新版后点击「下载更新」，完成后一键重启安装，无需手动下载。
+        </div>
+      )}
       {status.state === 'available' && (
-        <div className="rounded-xl border border-accent/40 bg-accent-soft px-4 py-3">
+        <div className="rounded-xl border border-accent/30 bg-accent-soft px-4 py-3.5">
           <div className="text-[13.5px] font-semibold text-ink">发现新版本 v{status.version}</div>
-          <Button size="sm" className="mt-2" onClick={() => void window.api.updater.download()}>
+          {status.releaseNotes && <p className="mt-1 line-clamp-4 text-xs leading-5 text-ink-2">{status.releaseNotes}</p>}
+          <Button size="sm" className="mt-2.5" onClick={() => void window.api.updater.download()}>
             <Download /> 下载更新
           </Button>
         </div>
       )}
       {status.state === 'downloading' && (
-        <div className="rounded-xl border border-line bg-surface-2 px-4 py-3">
-          <div className="mb-2 flex items-center justify-between text-[13px] text-ink-2">
+        <div className="rounded-xl border border-line bg-surface px-4 py-3.5">
+          <div className="mb-2.5 flex items-center justify-between text-[13px] text-ink-2">
             <span>正在下载 v{status.version}…</span>
-            <span className="font-mono">{status.percent ?? 0}%</span>
+            <span className="font-mono text-ink">{status.percent ?? 0}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-            <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${status.percent ?? 0}%` }} />
+            <div className="h-full rounded-full bg-accent transition-all duration-200" style={{ width: `${status.percent ?? 0}%` }} />
           </div>
         </div>
       )}
       {status.state === 'downloaded' && (
-        <div className="rounded-xl border border-mint/40 bg-mint/10 px-4 py-3">
+        <div className="rounded-xl border border-mint/30 bg-surface px-4 py-3.5">
           <div className="text-[13.5px] font-semibold text-ink">v{status.version} 已下载完成</div>
-          <div className="mt-0.5 text-[12px] text-ink-2">重启应用后自动完成安装（退出时也会自动安装）。</div>
-          <Button size="sm" className="mt-2" onClick={() => void window.api.updater.install()}>
+          <div className="mt-1 text-xs text-ink-2">重启应用后自动完成安装（退出时也会自动安装）。</div>
+          <Button size="sm" className="mt-2.5" onClick={() => void window.api.updater.install()}>
             <Check /> 立即重启安装
           </Button>
         </div>
       )}
       {status.state === 'not-available' && (
-        <div className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] text-ink-2">
+        <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-[13px] text-ink-2">
           <Check size={15} className="text-mint" /> 已是最新版本
         </div>
       )}
       {status.state === 'error' && (
-        <div className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-[13px] text-danger">
+        <div className="rounded-xl border border-danger/30 bg-surface px-4 py-3 text-[13px] leading-5 text-danger">
           {status.error}
         </div>
       )}
 
       <Separator />
-      <div className="space-y-1.5">
-        <Label>更新源地址</Label>
-        <div className="flex gap-2">
-          <Input value={feed} onChange={(e) => setFeed(e.target.value)} className="font-mono text-[12.5px]" placeholder="https://github.com/owner/repo" />
+
+      <div className="space-y-2">
+        <Label htmlFor="update-feed">更新源地址</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input id="update-feed" value={feed} onChange={(e) => setFeed(e.target.value)} className="min-w-[200px] flex-1 font-mono text-xs" placeholder="https://github.com/owner/repo" />
           <Button variant="outline" onClick={() => { void saveSettings({ updateFeedUrl: feed.trim() }); toast.success('更新地址已保存') }}>
             保存
           </Button>
+          <Button variant="ghost" onClick={() => void window.api.openExternal('https://github.com/plxlaaa/purechat/releases')}>
+            查看 Releases
+          </Button>
         </div>
-        <p className="text-[11.5px] leading-relaxed text-ink-3">
-          支持 GitHub 仓库（自动读取 Releases）或存放 latest.yml 的自定义目录。发布新版本：把安装包、.blockmap 和 latest.yml 上传到 Release 即可。
+        <p className="text-[11.5px] leading-5 text-ink-3">
+          支持 GitHub 仓库（自动读取 Releases）或存放 latest.yml 的自定义目录。当前默认更新源：https://github.com/plxlaaa/purechat
         </p>
       </div>
     </div>
@@ -325,62 +450,131 @@ function UpdateTab(): React.ReactElement {
 
 function AboutTab(): React.ReactElement {
   const appInfo = useApp((s) => s.appInfo)
+  const promises = [
+    '只发送你自己写的系统提示词（可为空），绝无内置或隐藏注入',
+    '会话之间完全隔离，互不携带其它会话上下文',
+    '请求检查器提供实时预览与上次实发 JSON，随时逐字核验',
+    '密钥与会话仅存本机，Windows 下密钥经 DPAPI 系统级加密'
+  ]
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <Logo size={44} />
+      <div className="flex items-center gap-3.5 rounded-xl border border-line bg-surface p-4">
+        <Logo size={48} />
         <div>
-          <div className="text-[15px] font-bold text-ink">PureChat <span className="font-mono text-[12px] font-normal text-ink-3">v{appInfo.version}</span></div>
-          <div className="text-[12.5px] text-ink-2">不串提示词的 AI 聊天客户端</div>
+          <div className="text-[16px] font-semibold text-ink">
+            PureChat <span className="ml-1 font-mono text-xs font-normal text-ink-3">v{appInfo.version}</span>
+          </div>
+          <div className="mt-0.5 text-xs text-ink-2">为 AI 中转站与 Codex 反代模型打造的纯净 Windows 客户端</div>
         </div>
       </div>
-      <div className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] leading-relaxed text-ink-2">
-        <div className="mb-1 font-semibold text-ink">纯净承诺</div>
-        · 只发送你自己写的系统提示词（可为空），绝无内置/隐藏注入<br />
-        · 会话之间完全隔离，互不携带上下文<br />
-        · 请求检查器可随时核验实际发送的完整内容<br />
-        · 密钥与会话仅存本机，密钥经系统级加密
+
+      <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="mb-2.5 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+          <ShieldCheck size={15} className="text-mint" /> 纯净承诺
+        </div>
+        <div className="space-y-2">
+          {promises.map((t) => (
+            <div key={t} className="flex items-start gap-2 text-xs leading-5 text-ink-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-mint" />
+              <span>{t}</span>
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="text-[12px] leading-relaxed text-ink-3">
-        技术：Electron · React · Tailwind CSS · shadcn/ui（MIT）<br />
-        交互组件移植自 lucian-uxui-prompt（MIT © 2026 Seokwoooo）
-      </div>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://github.com/Seokwoooo/lucian-uxui-prompt')}>
-          lucian-uxui-prompt
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://ui.shadcn.com')}>
-          shadcn/ui
-        </Button>
+
+      <div className="rounded-xl border border-line bg-surface-2/50 p-4 text-xs leading-5 text-ink-2">
+        <div>设计风格：Minimalism &amp; Swiss Style · 由 UI/UX Pro Max Skill 辅助生成并校验对比度</div>
+        <div className="mt-1 text-ink-3">技术栈：Electron · React 19 · Tailwind CSS v4 · Radix UI · shadcn/ui · Lucide</div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://github.com/Seokwoooo/lucian-uxui-prompt')}>
+            lucian-uxui-prompt
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://ui.shadcn.com')}>
+            shadcn/ui
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://github.com/nextlevelbuilder/ui-ux-pro-max-skill')}>
+            UI/UX Pro Max
+          </Button>
+        </div>
       </div>
     </div>
+  )
+}
+
+const NAV_TRIGGER_CLS =
+  'h-9 justify-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/35 gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-ink-2 shadow-none hover:bg-surface-2 hover:text-ink data-[state=active]:bg-accent-soft data-[state=active]:font-semibold data-[state=active]:text-accent-2 data-[state=active]:shadow-none [&_svg]:size-4 [&_svg]:shrink-0'
+
+function TabShell({
+  title,
+  desc,
+  children
+}: {
+  title: string
+  desc: string
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <>
+      <div className="shrink-0 border-b border-line px-6 py-4 pr-14">
+        <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
+        <p className="mt-1 text-xs leading-5 text-ink-2">{desc}</p>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+    </>
   )
 }
 
 export function SettingsDialog(): React.ReactElement {
   const open = useApp((s) => s.settingsOpen)
   const tab = useApp((s) => s.settingsTab)
+  const appInfo = useApp((s) => s.appInfo)
   const setSettingsOpen = useApp((s) => s.setSettingsOpen)
 
   return (
     <Dialog open={open} onOpenChange={(o) => setSettingsOpen(o)}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>设置</DialogTitle>
-          <DialogDescription>中转站、偏好、更新与关于</DialogDescription>
-        </DialogHeader>
-        <Tabs value={tab} onValueChange={(t) => setSettingsOpen(true, t)}>
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="providers">中转站</TabsTrigger>
-            <TabsTrigger value="preferences">偏好</TabsTrigger>
-            <TabsTrigger value="update">更新</TabsTrigger>
-            <TabsTrigger value="about">关于</TabsTrigger>
-          </TabsList>
-          <div className={cn('mt-4 max-h-[62vh] overflow-y-auto pr-1')}>
-            <TabsContent value="providers" className="mt-0"><ProvidersTab /></TabsContent>
-            <TabsContent value="preferences" className="mt-0"><PreferencesTab /></TabsContent>
-            <TabsContent value="update" className="mt-0"><UpdateTab /></TabsContent>
-            <TabsContent value="about" className="mt-0"><AboutTab /></TabsContent>
+      <DialogContent className="flex h-[640px] max-h-[88vh] w-[min(880px,92vw)] max-w-[880px] flex-col gap-0 overflow-hidden rounded-2xl border-line bg-surface p-0">
+        <DialogDescription className="sr-only">管理中转站 API、偏好设置、应用内更新与关于信息</DialogDescription>
+        <Tabs orientation="vertical" value={tab} onValueChange={(t) => setSettingsOpen(true, t)} className="flex min-h-0 flex-1">
+          <div className="flex w-[188px] shrink-0 flex-col border-r border-line bg-sidebar p-3">
+            <div className="px-2 pb-2 pt-1.5">
+              <DialogTitle className="text-[15px] font-semibold text-ink">设置</DialogTitle>
+              <div className="mt-1 font-mono text-[11px] text-ink-3">v{appInfo.version}</div>
+            </div>
+            <TabsList className="mt-2 flex h-auto w-full flex-col items-stretch gap-1 bg-transparent p-0">
+              <TabsTrigger value="providers" className={NAV_TRIGGER_CLS}><Server /> 中转站</TabsTrigger>
+              <TabsTrigger value="preferences" className={NAV_TRIGGER_CLS}><SlidersHorizontal /> 偏好设置</TabsTrigger>
+              <TabsTrigger value="update" className={NAV_TRIGGER_CLS}><Download /> 应用更新</TabsTrigger>
+              <TabsTrigger value="about" className={NAV_TRIGGER_CLS}><Info /> 关于</TabsTrigger>
+            </TabsList>
+            <div className="mt-auto rounded-xl border border-line bg-surface p-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <ShieldCheck size={13} className="text-mint" /> 纯净模式
+              </div>
+              <p className="mt-1 text-[11px] leading-4 text-ink-3">0 条内置 System 提示词</p>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col bg-surface">
+            <TabsContent value="providers" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
+              <TabShell title="中转站" desc="在应用内配置你的 API 中转站、密钥与可用模型，支持多个站点并存。">
+                <ProvidersTab />
+              </TabShell>
+            </TabsContent>
+            <TabsContent value="preferences" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
+              <TabShell title="偏好设置" desc="外观、发送快捷键与启动更新检查行为。">
+                <PreferencesTab />
+              </TabShell>
+            </TabsContent>
+            <TabsContent value="update" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
+              <TabShell title="应用更新" desc="通过 GitHub Releases 在应用内检查、下载并安装新版本。">
+                <UpdateTab />
+              </TabShell>
+            </TabsContent>
+            <TabsContent value="about" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
+              <TabShell title="关于 PureChat" desc="纯净、透明、可核验的本地 AI 对话客户端。">
+                <AboutTab />
+              </TabShell>
+            </TabsContent>
           </div>
         </Tabs>
       </DialogContent>

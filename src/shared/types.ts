@@ -57,6 +57,14 @@ export interface RequestPayload {
   body: Record<string, unknown>
 }
 
+export interface RequestPreview {
+  url: string
+  format: ResolvedFormat
+  body: Record<string, unknown>
+  providerName: string
+  autoFallback: boolean
+}
+
 export type ChatEvent =
   | { requestId: string; type: 'start'; conversation: Conversation }
   | { requestId: string; type: 'request'; payload: RequestPayload }

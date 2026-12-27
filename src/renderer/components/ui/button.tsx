@@ -5,24 +5,24 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 cursor-pointer select-none',
+  'inline-flex cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[13px] font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent/25 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4',
   {
     variants: {
       variant: {
-        default: 'bg-accent text-accent-ink shadow-sm hover:opacity-90 active:scale-[.97]',
-        gradient: 'text-white shadow-md hover:opacity-90 active:scale-[.97] bg-[image:var(--ux-grad)]',
-        outline: 'border border-line-2 bg-surface hover:bg-surface-2 text-ink active:scale-[.97]',
-        secondary: 'bg-surface-2 text-ink hover:bg-surface-3 active:scale-[.97]',
+        default: 'bg-accent text-accent-ink shadow-sm hover:bg-accent-hover',
+        gradient: 'bg-accent text-accent-ink shadow-sm hover:bg-accent-hover',
+        outline: 'border border-line-2 bg-surface text-ink hover:bg-surface-2',
+        secondary: 'border border-line bg-surface-2 text-ink hover:bg-surface-3',
         ghost: 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-        destructive: 'bg-danger text-white hover:opacity-90 active:scale-[.97]',
+        destructive: 'border border-danger/25 bg-danger/10 text-danger hover:bg-danger/15',
         link: 'text-accent-2 underline-offset-4 hover:underline'
       },
       size: {
-        default: 'h-9 px-4',
-        sm: 'h-8 px-3 text-[13px] rounded-lg',
-        lg: 'h-11 px-6 text-[15px]',
+        default: 'h-9 px-3.5',
+        sm: 'h-8 px-2.5 text-xs',
+        lg: 'h-10 px-5 text-sm',
         icon: 'h-9 w-9',
-        iconSm: 'h-7 w-7 rounded-lg'
+        iconSm: 'h-8 w-8'
       }
     },
     defaultVariants: { variant: 'default', size: 'default' }

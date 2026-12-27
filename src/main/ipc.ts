@@ -8,10 +8,12 @@ import {
   Conversation,
   Provider,
   ProviderDraft,
+  ResolvedFormat,
+  RequestPreview,
   Settings
 } from '../shared/types'
 import * as store from './store'
-import { fetchModels, historyMessages, sendChat } from './api/client'
+import { buildPreview, fetchModels, historyMessages, sendChat } from './api/client'
 
 type GetWin = () => BrowserWindow | null
 const controllers = new Map<string, AbortController>()
@@ -163,6 +165,31 @@ export function registerIpc(getWin: GetWin): void {
   ipcMain.handle('conversations:delete', async (_e, id: string) => {
     await store.deleteConversation(id)
   })
+
+  ipcMain.handle(
+    'chat:preview',
+    async (
+      _e,
+      input: Conversation | null,
+      draftText?: string,
+      format?: ResolvedFormat
+    ): Promise<RequestPreview | null> => {
+      if (!input?.providerId || !input.model) return null
+      const provider = await store.getProvider(input.providerId)
+      if (!provider) return null
+      const conv: Conversation = { ...input, messages: [...input.messages] }
+      const draft = draftText?.trim()
+      if (draft) {
+        conv.messages.push({
+          id: '__preview_draft__',
+          role: 'user',
+          content: draft,
+          createdAt: Date.now()
+        })
+      }
+      return buildPreview(conv, provider, format)
+    }
+  )
 
   ipcMain.handle('chat:send', (_e, convId: string, text: string) => runChat(getWin, convId, text))
   ipcMain.handle('chat:regenerate', (_e, convId: string) => runChat(getWin, convId, null))

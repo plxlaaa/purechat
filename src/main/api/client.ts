@@ -3,6 +3,7 @@ import {
   Conversation,
   Provider,
   RequestPayload,
+  RequestPreview,
   ResolvedFormat
 } from '../../shared/types'
 import { createSseParser } from './sse'
@@ -79,6 +80,31 @@ export function buildResponsesBody(
   if (conv.maxTokens != null) body.max_output_tokens = conv.maxTokens
   if (conv.topP != null) body.top_p = conv.topP
   return body
+}
+
+/**
+ * 构造与 sendChat 完全一致的预览请求（不含 Authorization / apiKey）。
+ * auto 格式默认预览首先尝试的 chat；调用方可显式指定 'responses' 查看回退后的请求。
+ */
+export function buildPreview(
+  conv: Conversation,
+  provider: Provider,
+  format?: ResolvedFormat
+): RequestPreview {
+  const resolved: ResolvedFormat = format ?? (provider.format === 'auto' ? 'chat' : provider.format)
+  const model = conv.model ?? ''
+  const history = historyMessages(conv)
+  const body =
+    resolved === 'chat'
+      ? buildChatBody(model, history, conv)
+      : buildResponsesBody(model, history, conv)
+  return {
+    url: endpointFor(provider.baseUrl, resolved),
+    format: resolved,
+    body,
+    providerName: provider.name,
+    autoFallback: provider.format === 'auto'
+  }
 }
 
 export interface SendHandlers {

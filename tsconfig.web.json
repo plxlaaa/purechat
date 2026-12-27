@@ -29,6 +29,6 @@
     "src/renderer/**/*",
     "src/shared/**/*",
     "src/preload/index.d.ts",
-    "tests/app.test.tsx"
+    "tests/**/*.test.tsx"
   ]
 }

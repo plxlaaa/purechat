@@ -1,0 +1,10 @@
+# Page Override — Chat Workbench
+
+Inherits `../MASTER.md`. No deviations from color tokens.
+
+- **Left sidebar (256px)**: brand row (`PureChat` + small `纯净` text badge), primary solid blue `新会话` button with `Ctrl N` shortcut hint, search field (`Ctrl K`), section label `最近会话` + count, filtered session rows (active = white/dark surface card with hairline ring + 2px blue left bar), provider entry card and footer (`ThemeToggle` 447 + version + settings gear).
+- **Header**: sidebar toggle, truncated conversation title + message count, model selector (grouped by provider + manual model entry with PenLine icon, no emoji), conversation settings icon button (`aria-label`), explicit `请求预览` toggle button with active state.
+- **Messages**: user right-aligned neutral bubble with persistent low-emphasis timestamp + copy action; assistant flat blue Logo mark, model + time meta, Markdown body, streaming `ThinkingShimmer` (453) and caret, copy + regenerate actions. Errors use bordered surface card with danger text (contrast ≥ 4.5:1).
+- **Empty state**: Lucian 440 mark recolored to a flat white/dark tile with blue icon, concise purity statement, 2×2 prompt suggestion cards that fill the composer (never auto-send), and a 3-fact purity strip.
+- **Composer (Lucian 452 + 005)**: 16px radius, 1px border, accent focus-within ring, no rotating conic glow; bottom-left two text chips (`纯净 · 无 System` or `System · 已自定义`, and active parameter summary) opening conversation settings; bottom-right shortcut hint and solid blue send button with blue paper-plane flight animation.
+- **Request Inspector (right, 360px)**: Radix tabs `实时预览` / `上次实发` (auto-switches to `上次实发` on new wire request). Prominent System card (`0 条 System 提示词` with ShieldCheck when empty; shows exact snippet and `设置` shortcut when user-defined), 3 mini stats (`用户` / `助手` / `顶层字段`), parameter chips, POST endpoint block, and syntax-colored scrollable JSON (`<span>` coloring, no `dangerouslySetInnerHTML`). API key never appears in URL or body.

@@ -5,6 +5,8 @@ import type {
   ConversationMeta,
   Provider,
   ProviderDraft,
+  RequestPreview,
+  ResolvedFormat,
   Settings,
   UpdateStatus
 } from '../shared/types'
@@ -32,6 +34,11 @@ const api = {
   regenerate: (convId: string): Promise<{ requestId: string }> =>
     ipcRenderer.invoke('chat:regenerate', convId),
   abort: (requestId: string): Promise<void> => ipcRenderer.invoke('chat:abort', requestId),
+  previewRequest: (
+    conv: Conversation | null,
+    draftText?: string,
+    format?: ResolvedFormat
+  ): Promise<RequestPreview | null> => ipcRenderer.invoke('chat:preview', conv, draftText, format),
   onChatEvent: (cb: (ev: ChatEvent) => void): (() => void) => {
     const listener = (_e: Electron.IpcRendererEvent, ev: ChatEvent): void => cb(ev)
     ipcRenderer.on('chat:event', listener)

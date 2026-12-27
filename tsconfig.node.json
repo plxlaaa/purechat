@@ -25,6 +25,6 @@
     "tests/**/*"
   ],
   "exclude": [
-    "tests/app.test.tsx"
+    "tests/**/*.test.tsx"
   ]
 }

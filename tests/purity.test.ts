@@ -3,10 +3,11 @@ import {
   buildChatBody,
   buildResponsesBody,
   endpointFor,
+  buildPreview,
   historyMessages,
   normalizeBase
 } from '../src/main/api/client'
-import type { Conversation } from '../src/shared/types'
+import type { Conversation, Provider } from '../src/shared/types'
 
 function makeConv(overrides: Partial<Conversation> = {}): Conversation {
   return {
@@ -102,5 +103,52 @@ describe('URL 规整', () => {
     expect(endpointFor('https://x.com/v1', 'responses')).toBe('https://x.com/v1/responses')
     expect(endpointFor('https://x.com/v1/chat/completions', 'chat')).toBe('https://x.com/v1/chat/completions')
     expect(endpointFor('https://x.com/custom/responses', 'responses')).toBe('https://x.com/custom/responses')
+  })
+})
+
+function makeProvider(overrides: Partial<Provider> = {}): Provider {
+  return {
+    id: 'p1',
+    name: '测试中转站',
+    baseUrl: 'https://relay.example.com/v1',
+    apiKey: 'sk-secret-key-should-never-leak',
+    format: 'auto',
+    models: ['gpt-test'],
+    createdAt: 0,
+    ...overrides
+  }
+}
+
+describe('请求预览 (buildPreview) 与实际发送构造一致', () => {
+  it('预览不包含 apiKey，URL 与 body 和实发构造函数完全一致 (chat)', () => {
+    const conv = makeConv({ temperature: 0.4 })
+    const prov = makeProvider({ format: 'chat' })
+    const prev = buildPreview(conv, prov, 'chat')
+    expect(prev.url).toBe(endpointFor(prov.baseUrl, 'chat'))
+    expect(prev.format).toBe('chat')
+    expect(prev.autoFallback).toBe(false)
+    expect(prev.providerName).toBe(prov.name)
+    expect(prev.body).toEqual(buildChatBody(conv.model!, historyMessages(conv), conv))
+    expect(JSON.stringify(prev)).not.toContain('sk-secret-key')
+    expect(JSON.stringify(prev)).not.toContain('apiKey')
+  })
+
+  it('auto 格式默认预览 chat 且标记可回退；显式 responses 时 System 只进 instructions', () => {
+    const conv = makeConv({ systemPrompt: '只说一句你好' })
+    const prov = makeProvider({ format: 'auto' })
+    const autoPrev = buildPreview(conv, prov)
+    expect(autoPrev.format).toBe('chat')
+    expect(autoPrev.autoFallback).toBe(true)
+    expect(autoPrev.url).toBe('https://relay.example.com/v1/chat/completions')
+
+    const respPrev = buildPreview(conv, prov, 'responses')
+    expect(respPrev.format).toBe('responses')
+    expect(respPrev.url).toBe('https://relay.example.com/v1/responses')
+    expect(respPrev.body).toEqual(buildResponsesBody(conv.model!, historyMessages(conv), conv))
+    expect(respPrev.body.instructions).toBe('只说一句你好')
+    expect((respPrev.body.input as Array<{ role: string }>).every((m) => m.role !== 'system')).toBe(true)
+
+    const noSys = buildPreview(makeConv({ systemPrompt: '  ' }), makeProvider({ format: 'responses' }))
+    expect('instructions' in noSys.body).toBe(false)
   })
 })

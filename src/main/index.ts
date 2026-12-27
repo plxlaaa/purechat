@@ -11,19 +11,25 @@ const getWin = (): BrowserWindow | null => win
 
 async function createWindow(): Promise<void> {
   const settings = await getSettings()
-  const dark = settings.theme !== 'light'
+  const dark = settings.theme === 'dark'
+  const winWidth = Number(process.env.PURECHAT_SMOKE_W) || 1280
+  const winHeight = Number(process.env.PURECHAT_SMOKE_H) || 840
   win = new BrowserWindow({
-    width: 1240,
-    height: 820,
+    width: winWidth,
+    height: winHeight,
     minWidth: 960,
     minHeight: 620,
     show: false,
-    backgroundColor: dark ? '#07080D' : '#F4F2EE',
+    backgroundColor: dark ? '#0F172A' : '#FFFFFF',
     autoHideMenuBar: true,
     ...(process.platform === 'win32'
       ? {
           titleBarStyle: 'hidden' as const,
-          titleBarOverlay: { color: dark ? '#07080D' : '#F4F2EE', symbolColor: dark ? '#F4F0E8' : '#16151B', height: 44 }
+          titleBarOverlay: {
+            color: dark ? '#0F172A' : '#FFFFFF',
+            symbolColor: dark ? '#E2E8F0' : '#1E293B',
+            height: 44
+          }
         }
       : {}),
     webPreferences: {
@@ -49,6 +55,15 @@ async function createWindow(): Promise<void> {
   if (process.env.PURECHAT_SMOKE) {
     win.webContents.once('did-finish-load', async () => {
       await new Promise((r) => setTimeout(r, 3500))
+      try {
+        if (process.env.PURECHAT_SMOKE_EVAL) {
+          const result = await win!.webContents.executeJavaScript(process.env.PURECHAT_SMOKE_EVAL, true)
+          console.log('smoke eval result:', JSON.stringify(result))
+        }
+      } catch (e) {
+        console.error('smoke eval failed', e)
+      }
+      await new Promise((r) => setTimeout(r, Number(process.env.PURECHAT_SMOKE_DELAY) || 1400))
       try {
         const img = await win!.webContents.capturePage()
         fs.writeFileSync(process.env.PURECHAT_SMOKE_OUT ?? '/tmp/purechat-smoke.png', img.toPNG())

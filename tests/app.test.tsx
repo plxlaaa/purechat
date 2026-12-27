@@ -30,6 +30,7 @@ beforeAll(() => {
     updateConversation: vi.fn(),
     deleteConversation: vi.fn(),
     send: vi.fn(),
+    previewRequest: vi.fn().mockResolvedValue(null),
     regenerate: vi.fn(),
     abort: vi.fn(),
     onChatEvent: noop,

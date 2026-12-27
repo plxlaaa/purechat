@@ -1,19 +1,20 @@
 import { useEffect, useRef } from 'react'
-import { AlertTriangle, RefreshCw, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, RefreshCw, ShieldCheck } from 'lucide-react'
 import type { ChatMessage } from '@shared/types'
 import { useApp } from '@/state/store'
-import { cn, relativeTime } from '@/lib/utils'
+import { relativeTime } from '@/lib/utils'
 import { Markdown } from './Markdown'
 import { ThinkingShimmer } from '@/components/lucian/ThinkingShimmer'
 import { CopyButton } from '@/components/lucian/CopyButton'
 import { EmptyState } from '@/components/lucian/EmptyState'
 import { Button } from '@/components/ui/button'
+import { Logo } from '@/components/Logo'
 
 const SUGGESTIONS = [
-  '用通俗的语言解释量子纠缠',
-  '写一首关于秋天的短诗',
-  '帮我制定一周的健身计划',
-  '用 Python 写一个快速排序'
+  { tag: '编程', text: '用 Python 写一个快速排序，并解释时间复杂度' },
+  { tag: '写作', text: '帮我润色一段产品介绍，让表达更简洁有力' },
+  { tag: '效率', text: '把一份复杂的任务清单整理成按优先级排序的执行计划' },
+  { tag: '学习', text: '用通俗的语言和例子解释量子纠缠' }
 ]
 
 function MessageItem({
@@ -29,30 +30,29 @@ function MessageItem({
 }): React.ReactElement {
   if (m.role === 'user') {
     return (
-      <div className="group flex flex-col items-end gap-1">
-        <div className="max-w-[82%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent-soft px-4 py-2.5 text-[14.5px] leading-relaxed text-ink">
+      <div className="group flex flex-col items-end">
+        <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-bubble px-4 py-2.5 text-[14.5px] leading-[1.7] text-ink max-[640px]:max-w-[92%]">
           {m.content}
         </div>
-        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <span className="text-[11px] text-ink-3">{relativeTime(m.createdAt)}</span>
+        <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-3 opacity-80 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <span>{relativeTime(m.createdAt)}</span>
           <CopyButton text={m.content} />
         </div>
       </div>
     )
   }
+
   return (
     <div className="group">
-      <div className="mb-1.5 flex items-center gap-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[image:var(--ux-grad)]">
-          <Sparkles size={13} className="text-white" />
-        </span>
-        <span className="max-w-[260px] truncate text-[12.5px] font-medium text-ink-2">{m.model ?? '助手'}</span>
-        <span className="text-[11px] text-ink-3">{relativeTime(m.createdAt)}</span>
+      <div className="flex items-center gap-2.5">
+        <Logo size={24} />
+        <span className="max-w-[260px] truncate text-[12.5px] font-semibold text-ink">{m.model ?? '助手'}</span>
+        <span className="text-[11px] text-ink-3">· {relativeTime(m.createdAt)}</span>
       </div>
-      <div className="pl-8">
+      <div className="mt-2">
         <ThinkingShimmer live={isStreaming && !m.content} reasoning={m.reasoning} />
         {isStreaming ? (
-          <div className="whitespace-pre-wrap text-[14.5px] leading-relaxed text-ink">
+          <div className="whitespace-pre-wrap break-words text-[14.5px] leading-[1.75] text-ink">
             {m.content}
             <span className="stream-caret" aria-hidden="true" />
           </div>
@@ -60,13 +60,13 @@ function MessageItem({
           <Markdown content={m.content} />
         ) : null}
         {m.error && (
-          <div className="mt-2 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+          <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-danger/30 bg-surface px-3.5 py-3 text-[13px] text-danger">
             <AlertTriangle size={15} className="mt-0.5 shrink-0" />
             <div className="min-w-0">
-              <div className="font-medium">请求失败</div>
-              <div className="mt-0.5 break-all opacity-90">{m.error}</div>
+              <div className="font-semibold">请求失败</div>
+              <div className="mt-0.5 break-words leading-5">{m.error}</div>
               {isLastAssistant && (
-                <Button size="sm" variant="outline" className="mt-2" onClick={onRegenerate}>
+                <Button size="sm" variant="outline" className="mt-2.5" onClick={onRegenerate}>
                   <RefreshCw /> 重试
                 </Button>
               )}
@@ -74,10 +74,10 @@ function MessageItem({
           </div>
         )}
         {!isStreaming && m.content && (
-          <div className="mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="mt-2 flex items-center gap-1 opacity-80 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
             <CopyButton text={m.content} />
             {isLastAssistant && (
-              <Button variant="ghost" size="iconSm" onClick={onRegenerate} title="重新生成" aria-label="重新生成">
+              <Button variant="ghost" size="iconSm" className="h-7 w-7" onClick={onRegenerate} title="重新生成" aria-label="重新生成">
                 <RefreshCw size={14} />
               </Button>
             )}
@@ -88,10 +88,9 @@ function MessageItem({
   )
 }
 
-export function MessageList(): React.ReactElement {
+export function MessageList({ onPickSuggestion }: { onPickSuggestion: (text: string) => void }): React.ReactElement {
   const conv = useApp((s) => s.conv)
   const streaming = useApp((s) => s.streaming)
-  const send = useApp((s) => s.send)
   const regenerate = useApp((s) => s.regenerate)
   const ref = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -110,24 +109,35 @@ export function MessageList(): React.ReactElement {
 
   if (!conv || messages.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center overflow-y-auto">
-        <EmptyState
-          title="今天想聊点什么？"
-          desc="纯净模式：不携带任何隐藏提示词，会话之间完全隔离"
-        >
-          <div className="grid max-w-md grid-cols-2 gap-2">
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => void send(s)}
-                className="cursor-pointer rounded-xl border border-line-2 bg-surface px-3.5 py-2.5 text-left text-[13px] text-ink-2 shadow-sm transition-all hover:border-accent/50 hover:text-ink active:scale-[.97]"
-              >
-                {s}
-              </button>
-            ))}
+      <div className="flex flex-1 items-center justify-center overflow-y-auto py-10">
+        <div className="w-full max-w-[640px]">
+          <EmptyState
+            title="开始一段干净的对话"
+            desc="不注入隐藏提示词，不跨会话串上下文。每一次请求的内容，都可以在右侧请求预览中逐字核验。"
+          >
+            <div className="grid w-full grid-cols-2 gap-2.5 px-6 max-[520px]:grid-cols-1">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s.tag}
+                  type="button"
+                  onClick={() => onPickSuggestion(s.text)}
+                  className="group cursor-pointer rounded-xl border border-line bg-surface p-3.5 text-left transition-colors duration-150 hover:border-accent/40 hover:bg-surface-2"
+                >
+                  <span className="flex items-center justify-between text-[11px] font-medium text-ink-3">
+                    <span>{s.tag}</span>
+                    <ArrowUpRight size={14} className="text-ink-3 transition-colors group-hover:text-accent-2" />
+                  </span>
+                  <span className="mt-1.5 block text-[13px] leading-5 text-ink">{s.text}</span>
+                </button>
+              ))}
+            </div>
+          </EmptyState>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px] text-ink-3">
+            <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} className="text-mint" /> 0 条内置 System</span>
+            <span>会话相互隔离</span>
+            <span>参数默认不发送</span>
           </div>
-        </EmptyState>
+        </div>
       </div>
     )
   }
@@ -135,13 +145,13 @@ export function MessageList(): React.ReactElement {
   return (
     <div
       ref={ref}
-      className="flex-1 overflow-y-auto px-6 py-5"
+      className="flex-1 overflow-y-auto px-6 py-6 max-[640px]:px-4"
       onScroll={() => {
         const el = ref.current
         if (el) stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 90
       }}
     >
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto max-w-[740px] space-y-7">
         {messages.map((m, i) => (
           <MessageItem
             key={m.id}
@@ -151,7 +161,7 @@ export function MessageList(): React.ReactElement {
             onRegenerate={() => void regenerate()}
           />
         ))}
-        <div className="h-2" />
+        <div className="h-1" />
       </div>
     </div>
   )

@@ -25,6 +25,7 @@ interface AppState {
   conv: Conversation | null
   streaming: { requestId: string; messageId: string } | null
   lastRequest: RequestPayload | null
+  lastRequests: Record<string, RequestPayload>
   updateStatus: UpdateStatus
   appInfo: AppInfo
   settingsOpen: boolean
@@ -104,8 +105,9 @@ export const useApp = create<AppState>((set, get) => {
     conv: null,
     streaming: null,
     lastRequest: null,
+    lastRequests: {},
     updateStatus: { state: 'idle' },
-    appInfo: { version: '1.0.0', platform: 'win32', packaged: true },
+    appInfo: { version: '1.1.0', platform: 'win32', packaged: true },
     settingsOpen: false,
     settingsTab: 'providers',
     inspectorOpen: false,
@@ -142,11 +144,16 @@ export const useApp = create<AppState>((set, get) => {
       stopFlusher()
       pending.clear()
       const conv = await window.api.getConversation(id)
-      set({ conv, streaming: null, lastRequest: null })
+      const cached = conv ? (get().lastRequests[conv.id] ?? null) : null
+      set({ conv, streaming: null, lastRequest: cached })
     },
 
     newConversation: async () => {
-      const { providers, metas } = get()
+      const { providers, metas, conv: cur } = get()
+      if (cur && cur.messages.length === 0) {
+        set({ conv: cur, streaming: null, lastRequest: null })
+        return
+      }
       const conv = await window.api.createConversation(defaultTarget(providers, metas))
       await get().refreshMetas()
       set({ conv, streaming: null, lastRequest: null })
@@ -231,16 +238,24 @@ export const useApp = create<AppState>((set, get) => {
       switch (ev.type) {
         case 'start': {
           const last = ev.conversation.messages[ev.conversation.messages.length - 1]
+          const nextRequests = { ...state.lastRequests }
+          delete nextRequests[ev.conversation.id]
           set({
             conv: ev.conversation,
             streaming: { requestId: ev.requestId, messageId: last?.id ?? '' },
-            lastRequest: null
+            lastRequest: null,
+            lastRequests: nextRequests
           })
           startFlusher()
           break
         }
         case 'request':
-          if (state.streaming?.requestId === ev.requestId) set({ lastRequest: ev.payload })
+          if (state.streaming?.requestId === ev.requestId && state.conv) {
+            set({
+              lastRequest: ev.payload,
+              lastRequests: { ...state.lastRequests, [state.conv.id]: ev.payload }
+            })
+          }
           break
         case 'delta':
         case 'reasoning': {

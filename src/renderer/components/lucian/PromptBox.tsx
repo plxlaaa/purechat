@@ -1,10 +1,9 @@
-/* Ported from lucian-uxui-prompt 452-ai-prompt-box + 005-paper-plane-send (MIT) © 2026 Seokwoooo */
-import { useLayoutEffect, useRef, useState } from 'react'
-import { ShieldCheck, SlidersHorizontal } from 'lucide-react'
+/* Ported from lucian-uxui-prompt 452-ai-prompt-box (MIT) © 2026 Seokwoooo */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Paperclip, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-
-const PLANE_SVG =
-  '<svg viewBox="0 0 28 24"><path d="M1 3 27 12 10 13Z" fill="#2563EB"/><path d="M10 13 27 12 6 22Z" fill="#93C5FD"/><path d="M10 13 27 12 12.5 17Z" fill="#60A5FA"/><path d="M1 3 27 12 10 13Z" fill="none" stroke="#1D4ED8" stroke-width=".8" stroke-linejoin="round"/><path d="M10 13 27 12 6 22Z" fill="none" stroke="#1D4ED8" stroke-width=".8" stroke-linejoin="round"/></svg>'
+import { ParamPopover, type ParamValues } from '@/features/chat/ParamPopover'
 
 interface Props {
   value: string
@@ -12,11 +11,13 @@ interface Props {
   disabled: boolean
   sendOnEnter: boolean
   systemActive: boolean
-  paramSummary?: string | null
-  onChange: (value: string) => void
+  paramSummary?: string
+  paramsValue?: ParamValues
+  onChange: (v: string) => void
   onSend: (text: string) => void
   onStop: () => void
   onOpenConvSettings: () => void
+  onParamsChange?: (patch: Partial<ParamValues>) => void
 }
 
 export function PromptBox({
@@ -26,115 +27,194 @@ export function PromptBox({
   sendOnEnter,
   systemActive,
   paramSummary,
+  paramsValue,
   onChange,
   onSend,
   onStop,
-  onOpenConvSettings
+  onOpenConvSettings,
+  onParamsChange
 }: Props): React.ReactElement {
-  const [flyText, setFlyText] = useState<string | null>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
-  const boxRef = useRef<HTMLDivElement>(null)
-  const sendRef = useRef<HTMLButtonElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const [dragging, setDragging] = useState(false)
 
   useLayoutEffect(() => {
     const ta = taRef.current
     if (!ta) return
-    ta.style.height = '24px'
-    const h = Math.min(ta.scrollHeight, 192)
+    ta.style.height = 'auto'
+    const h = Math.min(ta.scrollHeight, 200)
     ta.style.height = `${h}px`
-    ta.style.overflowY = ta.scrollHeight > 192 ? 'auto' : 'hidden'
+    ta.style.overflowY = ta.scrollHeight > 200 ? 'auto' : 'hidden'
   }, [value])
 
-  const launchPlane = (): void => {
-    const box = boxRef.current
-    const btn = sendRef.current
-    if (!box || !btn) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const b = btn.getBoundingClientRect()
-    const r = box.getBoundingClientRect()
-    const fp = document.createElement('div')
-    fp.className = 'u005-fp'
-    fp.innerHTML = PLANE_SVG
-    fp.style.left = `${b.left - r.left + b.width / 2 - 14}px`
-    fp.style.top = `${b.top - r.top + b.height / 2 - 12}px`
-    box.appendChild(fp)
-    const anim = fp.animate(
-      [
-        { transform: 'translate(0,0) scale(.75) rotate(0deg)', opacity: 1 },
-        { transform: 'translate(36px,-80px) scale(1.15) rotate(-12deg)', opacity: 1, offset: 0.45 },
-        { transform: 'translate(110px,-220px) scale(.55) rotate(-28deg)', opacity: 0 }
-      ],
-      { duration: 880, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' }
-    )
-    anim.onfinish = () => fp.remove()
-  }
+  useEffect(() => {
+    const onFocusComposer = (): void => taRef.current?.focus()
+    window.addEventListener('purechat:focus-composer', onFocusComposer)
+    return () => window.removeEventListener('purechat:focus-composer', onFocusComposer)
+  }, [])
 
   const handleSend = (): void => {
     const text = value.trim()
     if (!text || streaming || disabled) return
-    setFlyText(text)
     onChange('')
-    launchPlane()
     onSend(text)
-    taRef.current?.focus()
+    requestAnimationFrame(() => taRef.current?.focus())
   }
 
-  const hint = sendOnEnter ? 'Enter 发送 · Shift+Enter 换行' : 'Ctrl+Enter 发送 · Enter 换行'
+  const insertText = (snippet: string): void => {
+    const ta = taRef.current
+    const cur = valueRef.current
+    const start = ta ? ta.selectionStart : cur.length
+    const end = ta ? ta.selectionEnd : cur.length
+    const before = cur.slice(0, start)
+    const after = cur.slice(end)
+    const lead = before && !before.endsWith('\n') ? '\n\n' : ''
+    const tail = after && !after.startsWith('\n') ? '\n\n' : after ? '\n' : ''
+    const inserted = `${lead}${snippet}${tail}`
+    const next = before + inserted + after
+    const caret = (before + inserted).length
+    onChange(next)
+    requestAnimationFrame(() => {
+      const el = taRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(caret, caret)
+    })
+  }
+
+  const readFiles = async (files: FileList | File[] | null): Promise<void> => {
+    if (!files || files.length === 0) return
+    const list = Array.from(files).slice(0, 4)
+    if (Array.from(files).length > 4) toast.info('一次最多附加 4 个文件，已取前 4 个')
+    const blocks: string[] = []
+    for (const file of list) {
+      if (file.size > 256 * 1024) {
+        toast.error(`「${file.name}」超过 256 KB，已跳过（请只附加纯文本）`)
+        continue
+      }
+      try {
+        const content = await file.text()
+        if (content.includes('\0')) {
+          toast.error(`「${file.name}」看起来是二进制文件，已跳过`)
+          continue
+        }
+        const ext = file.name.includes('.') ? file.name.split('.').pop() ?? '' : ''
+        const fence = content.includes('```') ? '````' : '```'
+        blocks.push(`附件：${file.name}\n${fence}${ext}\n${content.trim()}\n${fence}`)
+      } catch {
+        toast.error(`读取「${file.name}」失败`)
+      }
+    }
+    if (blocks.length > 0) insertText(blocks.join('\n\n'))
+  }
+
+  const paramChip = (
+    <button
+      type="button"
+      className="u452-chip"
+      title="调整 Temperature、Top P、最大 Tokens"
+    >
+      <SlidersHorizontal size={13} className="shrink-0" />
+      <span>{paramSummary || '默认参数'}</span>
+    </button>
+  )
 
   return (
-    <div className={cn('u452', streaming && 'is-gen')}>
-      <div className="u452-box" ref={boxRef} onClick={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return
-        taRef.current?.focus()
-      }}>
+    <div className={cn('u452', streaming && 'is-gen', dragging && 'is-drag')}>
+      <div
+        className="u452-box"
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('Files')) {
+            e.preventDefault()
+            setDragging(true)
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(e) => {
+          if (e.dataTransfer.files.length > 0) {
+            e.preventDefault()
+            setDragging(false)
+            void readFiles(e.dataTransfer.files)
+          }
+        }}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, [role="dialog"]')) return
+          taRef.current?.focus()
+        }}
+      >
         <textarea
           ref={taRef}
           className="u452-ta"
           rows={1}
           value={value}
-          placeholder={disabled ? '请先在右上角选择中转站模型…' : '输入消息… 每一次请求都可在右侧逐字核验'}
+          placeholder={disabled ? '请先选择中转站与模型' : '输入消息'}
           aria-label="提示词输入框"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            if (e.key !== 'Enter' || e.shiftKey || e.altKey) return
+            if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return
             if (e.ctrlKey || e.metaKey || sendOnEnter) {
               e.preventDefault()
               handleSend()
             }
           }}
         />
-        {flyText && (
-          <div className="u452-fly" aria-hidden="true" onAnimationEnd={() => setFlyText(null)}>
-            {flyText}
-          </div>
-        )}
         <div className="u452-bar no-drag" onClick={(e) => e.stopPropagation()}>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => {
+              void readFiles(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            aria-label="附加文本文件"
+            title="附加文本文件（内容以可见原文插入输入框，不隐藏上传）"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+            onClick={() => fileRef.current?.click()}
+          >
+            <Paperclip size={15} />
+          </button>
+
           <button
             type="button"
             className={cn('u452-chip', systemActive && 'u452-sys')}
             onClick={onOpenConvSettings}
             title={systemActive ? '已设置会话 System Prompt（点击编辑）' : '未设置 System Prompt（点击设置）'}
           >
-            <ShieldCheck size={13} className="shrink-0" />
+            <ShieldCheck size={13} className={cn('shrink-0', systemActive ? 'text-warn' : 'text-mint')} />
             <span>{systemActive ? 'System · 已自定义' : '纯净 · 无 System'}</span>
           </button>
-          <button
-            type="button"
-            className="u452-chip"
-            onClick={onOpenConvSettings}
-            title="会话参数设置"
-          >
-            <SlidersHorizontal size={13} className="shrink-0" />
-            <span>{paramSummary || '默认参数'}</span>
-          </button>
+
+          {onParamsChange ? (
+            <ParamPopover
+              value={paramsValue ?? { temperature: null, maxTokens: null, topP: null }}
+              onChange={onParamsChange}
+              onOpenConvSettings={onOpenConvSettings}
+            >
+              {paramChip}
+            </ParamPopover>
+          ) : (
+            <span onClick={onOpenConvSettings} className="inline-flex min-w-0">{paramChip}</span>
+          )}
+
           <div className="min-w-0 flex-1" />
-          <span className="u452-hint hidden md:inline">{hint}</span>
+
           <button
-            ref={sendRef}
             type="button"
             className="u452-send"
             aria-label={streaming ? '停止生成' : '发送'}
-            title={streaming ? '停止生成' : '发送'}
+            title={streaming ? '停止生成' : sendOnEnter ? '发送 (Enter，Shift+Enter 换行)' : '发送 (Ctrl+Enter)'}
             disabled={!streaming && (disabled || !value.trim())}
             onClick={(e) => {
               e.stopPropagation()

@@ -30,6 +30,7 @@ export interface Conversation {
   temperature: number | null
   maxTokens: number | null
   topP: number | null
+  pinned?: boolean
   messages: ChatMessage[]
   createdAt: number
   updatedAt: number
@@ -37,18 +38,36 @@ export interface Conversation {
 
 export type ConversationMeta = Omit<Conversation, 'messages'> & { messageCount: number; preview: string }
 
+export interface ConversationSearchResult {
+  meta: ConversationMeta
+  snippet: string
+}
+
+export interface ActiveStreamInfo {
+  requestId: string
+  messageId: string
+}
+
+export interface ConversationState {
+  conversation: Conversation | null
+  activeStream: ActiveStreamInfo | null
+  lastRequest: RequestPayload | null
+}
+
 export interface Settings {
   theme: 'light' | 'dark' | 'system'
   updateFeedUrl: string
   autoCheckUpdate: boolean
   sendOnEnter: boolean
+  chatFontSize: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   updateFeedUrl: 'https://github.com/plxlaaa/purechat',
   autoCheckUpdate: true,
-  sendOnEnter: true
+  sendOnEnter: true,
+  chatFontSize: 15.5
 }
 
 export interface RequestPayload {

@@ -3,6 +3,8 @@ import type {
   ChatEvent,
   Conversation,
   ConversationMeta,
+  ConversationSearchResult,
+  ConversationState,
   Provider,
   ProviderDraft,
   RequestPreview,
@@ -23,6 +25,10 @@ const api = {
   listConversations: (): Promise<ConversationMeta[]> => ipcRenderer.invoke('conversations:list'),
   getConversation: (id: string): Promise<Conversation | null> =>
     ipcRenderer.invoke('conversations:get', id),
+  getConversationState: (id: string): Promise<ConversationState> =>
+    ipcRenderer.invoke('conversations:getState', id),
+  searchConversations: (query: string): Promise<ConversationSearchResult[]> =>
+    ipcRenderer.invoke('conversations:search', query),
   createConversation: (partial?: { providerId?: string | null; model?: string | null }): Promise<Conversation> =>
     ipcRenderer.invoke('conversations:create', partial),
   updateConversation: (conv: Conversation): Promise<Conversation> =>
@@ -31,8 +37,10 @@ const api = {
 
   send: (convId: string, text: string): Promise<{ requestId: string }> =>
     ipcRenderer.invoke('chat:send', convId, text),
-  regenerate: (convId: string): Promise<{ requestId: string }> =>
-    ipcRenderer.invoke('chat:regenerate', convId),
+  regenerate: (convId: string, fromMessageId?: string): Promise<{ requestId: string }> =>
+    ipcRenderer.invoke('chat:regenerate', convId, fromMessageId),
+  editMessage: (convId: string, messageId: string, text: string): Promise<{ requestId: string }> =>
+    ipcRenderer.invoke('chat:edit', convId, messageId, text),
   abort: (requestId: string): Promise<void> => ipcRenderer.invoke('chat:abort', requestId),
   previewRequest: (
     conv: Conversation | null,

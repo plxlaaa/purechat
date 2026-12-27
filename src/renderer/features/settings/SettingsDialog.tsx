@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
 import { Logo } from '@/components/Logo'
+import { ThemeToggle } from '@/components/lucian/ThemeToggle'
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle
 } from '@/components/ui/dialog'
@@ -199,7 +200,7 @@ function ProvidersTab(): React.ReactElement {
       {providers.map((p) => (
         <div key={p.id} className="rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-2">
           <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-ink-2">
               <Server size={16} />
             </span>
             <div className="min-w-0 flex-1">
@@ -293,33 +294,55 @@ function ProvidersTab(): React.ReactElement {
 }
 
 const SHORTCUTS: Array<[string, string]> = [
-  ['新会话', 'Ctrl + N'],
-  ['搜索会话', 'Ctrl + K'],
+  ['新聊天', 'Ctrl + N'],
+  ['搜索聊天', 'Ctrl + K'],
   ['展开 / 收起侧边栏', 'Ctrl + B'],
   ['请求检查器', 'Ctrl + J'],
   ['打开设置', 'Ctrl + ,'],
   ['聚焦输入框', '/'],
   ['换行', 'Shift + Enter'],
-  ['始终发送', 'Ctrl + Enter']
+  ['发送消息', 'Enter / Ctrl + Enter'],
+  ['编辑框内重发', 'Ctrl + Enter']
 ]
 
 function PreferencesTab(): React.ReactElement {
   const settings = useApp((s) => s.settings)
   const saveSettings = useApp((s) => s.saveSettings)
+  const isDark = settings.theme === 'dark' || (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-line bg-surface p-4">
         <div className="flex items-center justify-between gap-4">
           <div>
             <Label htmlFor="pref-theme" className="text-[13.5px] text-ink">主题外观</Label>
-            <div className="mt-1 text-xs text-ink-3">左下角的昼夜开关也可以快速切换</div>
+            <div className="mt-1 text-xs text-ink-3">支持跟随系统、浅色或深色；右侧开关可快速切换</div>
           </div>
-          <Select value={settings.theme} onValueChange={(v) => void saveSettings({ theme: v as 'light' | 'dark' | 'system' })}>
-            <SelectTrigger id="pref-theme" className="h-9 w-[140px]" aria-label="主题"><SelectValue /></SelectTrigger>
+          <div className="flex items-center gap-3">
+            <Select value={settings.theme} onValueChange={(v) => void saveSettings({ theme: v as 'light' | 'dark' | 'system' })}>
+              <SelectTrigger id="pref-theme" className="h-9 w-[132px]" aria-label="主题"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="system">跟随系统</SelectItem>
+                <SelectItem value="light">浅色</SelectItem>
+                <SelectItem value="dark">深色</SelectItem>
+              </SelectContent>
+            </Select>
+            <ThemeToggle dark={isDark} onChange={(d) => void saveSettings({ theme: d ? 'dark' : 'light' })} />
+          </div>
+        </div>
+
+        <Separator className="my-4" />
+
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="pref-font-size" className="text-[13.5px] text-ink">对话字号</Label>
+            <div className="mt-1 text-xs text-ink-3">调整消息正文与输入框文字大小</div>
+          </div>
+          <Select value={String(settings.chatFontSize ?? 15.5)} onValueChange={(v) => void saveSettings({ chatFontSize: Number(v) })}>
+            <SelectTrigger id="pref-font-size" className="h-9 w-[144px]" aria-label="对话字号"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="system">跟随系统</SelectItem>
-              <SelectItem value="light">浅色</SelectItem>
-              <SelectItem value="dark">深色</SelectItem>
+              <SelectItem value="14">14px 紧凑</SelectItem>
+              <SelectItem value="15.5">15.5px 标准</SelectItem>
+              <SelectItem value="16.5">16.5px 舒适</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -388,7 +411,7 @@ function UpdateTab(): React.ReactElement {
         </div>
       )}
       {status.state === 'available' && (
-        <div className="rounded-xl border border-accent/30 bg-accent-soft px-4 py-3.5">
+        <div className="rounded-xl border border-line-2 bg-surface px-4 py-3.5">
           <div className="text-[13.5px] font-semibold text-ink">发现新版本 v{status.version}</div>
           {status.releaseNotes && <p className="mt-1 line-clamp-4 text-xs leading-5 text-ink-2">{status.releaseNotes}</p>}
           <Button size="sm" className="mt-2.5" onClick={() => void window.api.updater.download()}>
@@ -403,7 +426,7 @@ function UpdateTab(): React.ReactElement {
             <span className="font-mono text-ink">{status.percent ?? 0}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-            <div className="h-full rounded-full bg-accent transition-all duration-200" style={{ width: `${status.percent ?? 0}%` }} />
+            <div className="h-full rounded-full bg-ink transition-[width] duration-200" style={{ width: `${status.percent ?? 0}%` }} />
           </div>
         </div>
       )}
@@ -462,7 +485,7 @@ function AboutTab(): React.ReactElement {
         <Logo size={48} />
         <div>
           <div className="text-[16px] font-semibold text-ink">
-            PureChat <span className="ml-1 font-mono text-xs font-normal text-ink-3">v{appInfo.version}</span>
+            PureChat 客户端 <span className="ml-1 font-mono text-xs font-normal text-ink-3">v{appInfo.version}</span>
           </div>
           <div className="mt-0.5 text-xs text-ink-2">为 AI 中转站与 Codex 反代模型打造的纯净 Windows 客户端</div>
         </div>
@@ -483,8 +506,9 @@ function AboutTab(): React.ReactElement {
       </div>
 
       <div className="rounded-xl border border-line bg-surface-2/50 p-4 text-xs leading-5 text-ink-2">
-        <div>设计风格：Minimalism &amp; Swiss Style · 由 UI/UX Pro Max Skill 辅助生成并校验对比度</div>
+        <div>设计风格：参考 ChatGPT / Claude 对话体验 · 经 UI/UX Pro Max 与 unslop 技能校验</div>
         <div className="mt-1 text-ink-3">技术栈：Electron · React 19 · Tailwind CSS v4 · Radix UI · shadcn/ui · Lucide</div>
+        <div className="mt-1 text-ink-3">unslop skill © Damir Sokolovsky，依据 CC BY 4.0 许可使用</div>
         <div className="mt-2.5 flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://github.com/Seokwoooo/lucian-uxui-prompt')}>
             lucian-uxui-prompt
@@ -495,6 +519,9 @@ function AboutTab(): React.ReactElement {
           <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://github.com/nextlevelbuilder/ui-ux-pro-max-skill')}>
             UI/UX Pro Max
           </Button>
+          <Button variant="outline" size="sm" onClick={() => void window.api.openExternal('https://github.com/heydamir/unslop')}>
+            unslop
+          </Button>
         </div>
       </div>
     </div>
@@ -502,7 +529,7 @@ function AboutTab(): React.ReactElement {
 }
 
 const NAV_TRIGGER_CLS =
-  'h-9 justify-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/35 gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-ink-2 shadow-none hover:bg-surface-2 hover:text-ink data-[state=active]:bg-accent-soft data-[state=active]:font-semibold data-[state=active]:text-accent-2 data-[state=active]:shadow-none [&_svg]:size-4 [&_svg]:shrink-0'
+  'h-9 justify-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/20 gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-ink-2 shadow-none hover:bg-surface-2 hover:text-ink data-[state=active]:bg-surface-3 data-[state=active]:font-semibold data-[state=active]:text-ink data-[state=active]:shadow-none [&_svg]:size-4 [&_svg]:shrink-0'
 
 function TabShell({
   title,

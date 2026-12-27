@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/lucian/EmptyState'
 
 const STEPS = [
-  { icon: Server, step: '01', title: '配置中转站', desc: '填写 Base URL 与 API Key，支持多个中转站并存，密钥经系统加密保存。' },
-  { icon: MessageSquare, step: '02', title: '选择 GPT 模型', desc: '一键拉取可用模型，兼容 Chat Completions 与 Codex 反代 Responses 接口。' },
-  { icon: Braces, step: '03', title: '核验纯净请求', desc: '实时预览与上次实发 JSON 并排可查，System 数量和上下文一目了然。' }
+  { icon: Server, step: '1', title: '配置中转站', desc: '填写 Base URL 与 API Key，支持多个中转站并存，密钥经系统加密保存。' },
+  { icon: MessageSquare, step: '2', title: '选择 GPT 模型', desc: '一键拉取可用模型，兼容 Chat Completions 与 Codex 反代 Responses 接口。' },
+  { icon: Braces, step: '3', title: '核验纯净请求', desc: '实时预览与上次实发 JSON 并排可查，System 数量和上下文一目了然。' }
 ]
 
 export function Onboarding({
@@ -22,8 +22,8 @@ export function Onboarding({
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-page">
       <header className={cn(
-        'drag flex h-11 shrink-0 items-center gap-2 border-b border-line px-3',
-        appInfo.platform === 'win32' && 'pr-[142px]'
+        'drag flex h-12 shrink-0 items-center gap-2 px-3',
+        appInfo.platform === 'win32' && 'pr-[146px]'
       )}>
         <Button
           variant="ghost"
@@ -52,7 +52,7 @@ export function Onboarding({
           {STEPS.map((s) => (
             <div key={s.step} className="rounded-xl border border-line bg-surface p-4 text-left">
               <div className="flex items-center justify-between">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-2 text-ink-2">
                   <s.icon size={16} />
                 </span>
                 <span className="font-mono text-[11px] font-medium text-ink-3">{s.step}</span>

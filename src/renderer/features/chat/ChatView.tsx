@@ -1,118 +1,200 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Braces, PanelLeft, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import {
+  Braces, Code2, Download, Lightbulb, ListChecks, PanelLeft, PenLine,
+  ShieldCheck, SlidersHorizontal, SquarePen
+} from 'lucide-react'
 import { toast } from 'sonner'
 import type { Conversation } from '@shared/types'
-import { useApp } from '@/state/store'
 import { cn } from '@/lib/utils'
+import { defaultTarget, useApp } from '@/state/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle
 } from '@/components/ui/dialog'
 import {
-  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue
-} from '@/components/ui/select'
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { PromptBox } from '@/components/lucian/PromptBox'
+import { EmptyState } from '@/components/lucian/EmptyState'
 import { MessageList } from './MessageList'
 import { Inspector } from './Inspector'
+import { ModelPicker } from './ModelPicker'
+import type { ParamValues } from './ParamPopover'
 
-function ConvSettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const conv = useApp((s) => s.conv)
-  const updateConv = useApp((s) => s.updateConv)
+type ConvParamPatch = {
+  systemPrompt: string
+  temperature: number | null
+  maxTokens: number | null
+  topP: number | null
+}
+
+function ConvSettingsDialog({
+  open,
+  onOpenChange,
+  value,
+  onSave
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  value: Conversation | null
+  onSave: (patch: ConvParamPatch) => Promise<void> | void
+}): React.ReactElement {
   const [systemPrompt, setSystemPrompt] = useState('')
   const [temperature, setTemperature] = useState('')
   const [maxTokens, setMaxTokens] = useState('')
   const [topP, setTopP] = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (open && conv) {
-      setSystemPrompt(conv.systemPrompt)
-      setTemperature(conv.temperature?.toString() ?? '')
-      setMaxTokens(conv.maxTokens?.toString() ?? '')
-      setTopP(conv.topP?.toString() ?? '')
-    }
-  }, [open, conv?.id])
+    if (!open) return
+    setSystemPrompt(value?.systemPrompt ?? '')
+    setTemperature(value?.temperature != null ? String(value.temperature) : '')
+    setMaxTokens(value?.maxTokens != null ? String(value.maxTokens) : '')
+    setTopP(value?.topP != null ? String(value.topP) : '')
+    // 打开弹窗时快照一次，避免输入时被后台流式更新覆盖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
-  const num = (s: string): number | null => {
-    const t = s.trim()
-    if (!t) return null
-    const n = Number(t)
-    return Number.isFinite(n) ? n : null
+  const parseNum = (raw: string, min: number, max: number): number | null => {
+    if (!raw.trim()) return null
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n < min || n > max) return NaN
+    return n
   }
 
-  const save = async () => {
-    await updateConv({
-      systemPrompt,
-      temperature: num(temperature),
-      maxTokens: num(maxTokens),
-      topP: num(topP)
-    })
-    onOpenChange(false)
-    toast.success('会话设置已保存')
+  const save = async (): Promise<void> => {
+    const t = parseNum(temperature, 0, 2)
+    const mt = parseNum(maxTokens, 1, 200000)
+    const tp = parseNum(topP, 0, 1)
+    if ([t, mt, tp].some((x) => typeof x === 'number' && Number.isNaN(x))) {
+      toast.error('参数超出有效范围：Temperature 0–2，Top P 0–1，最大 Tokens ≥ 1')
+      return
+    }
+    setSaving(true)
+    try {
+      await onSave({
+        systemPrompt,
+        temperature: t,
+        maxTokens: mt === null ? null : Math.floor(mt),
+        topP: tp
+      })
+      onOpenChange(false)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>会话设置</DialogTitle>
-          <DialogDescription>
-            这里写什么就发送什么。留空 = 不发送任何 System Prompt，绝无隐藏注入。
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-[540px]">
+        <DialogTitle>会话参数与 System 提示词</DialogTitle>
+        <DialogDescription>
+          仅作用于当前会话。System 提示词留空时不会向接口发送任何 System 消息。
+        </DialogDescription>
+
         <div className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="sys">系统提示词（System Prompt）</Label>
-              <div className="flex items-center gap-2">
-                <span className={cn('text-[11px]', systemPrompt.trim() ? 'text-accent-2' : 'text-mint')}>
-                  {systemPrompt.trim() ? '1 条自定义 System' : '0 条 System · 纯净'}
-                </span>
-                {systemPrompt && (
-                  <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setSystemPrompt('')}>
-                    清空
-                  </Button>
-                )}
-              </div>
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="conv-system">System 提示词（可选）</Label>
             <Textarea
-              id="sys"
-              rows={6}
+              id="conv-system"
+              rows={5}
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
-              placeholder="留空则不发送 system 消息…"
-              className="font-mono text-[13px] leading-6"
+              placeholder="留空即 0 条 System 提示词。只有你写在这里的内容才会作为 system 发送。"
+              className="font-mono text-xs leading-5"
             />
+            <p className={cn('text-[11.5px]', systemPrompt.trim() ? 'text-warn' : 'text-ink-3')}>
+              {systemPrompt.trim()
+                ? '当前已自定义 System：每次请求都会携带这条消息'
+                : '当前 0 条 System 提示词，纯净模式'}
+            </p>
           </div>
+
           <div className="grid grid-cols-3 gap-3 max-[480px]:grid-cols-1">
             <div className="space-y-1.5">
-              <Label htmlFor="temp">Temperature</Label>
-              <Input id="temp" type="number" step="0.1" min="0" max="2" value={temperature} onChange={(e) => setTemperature(e.target.value)} placeholder="默认" />
+              <Label htmlFor="conv-temp">Temperature</Label>
+              <Input
+                id="conv-temp"
+                type="number"
+                step="0.1"
+                min="0"
+                max="2"
+                placeholder="默认"
+                value={temperature}
+                onChange={(e) => setTemperature(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="maxtok">最大 Tokens</Label>
-              <Input id="maxtok" type="number" min="1" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} placeholder="默认" />
+              <Label htmlFor="conv-maxtok">最大 Tokens</Label>
+              <Input
+                id="conv-maxtok"
+                type="number"
+                step="1"
+                min="1"
+                placeholder="默认"
+                value={maxTokens}
+                onChange={(e) => setMaxTokens(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="topp">Top P</Label>
-              <Input id="topp" type="number" step="0.05" min="0" max="1" value={topP} onChange={(e) => setTopP(e.target.value)} placeholder="默认" />
+              <Label htmlFor="conv-topp">Top P</Label>
+              <Input
+                id="conv-topp"
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                placeholder="默认"
+                value={topP}
+                onChange={(e) => setTopP(e.target.value)}
+              />
             </div>
           </div>
-          <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-2 p-3 text-[12px] leading-5 text-ink-2">
+
+          <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-2/70 p-3 text-[12px] leading-5 text-ink-2">
             <ShieldCheck size={15} className="mt-0.5 shrink-0 text-mint" />
-            <span>参数留空 = 请求体不包含该字段（部分 GPT / Codex 推理模型不支持 temperature）。Responses 格式下 System 会原样映射为 instructions。</span>
+            <span>会话之间上下文完全隔离；除这里填写的 System 外，应用不会注入任何隐藏角色设定或前缀。</span>
           </div>
         </div>
+
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-          <Button onClick={() => void save()}>保存</Button>
+          <Button disabled={saving} onClick={() => void save()}>保存</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
+
+const SUGGESTIONS = [
+  {
+    icon: Code2,
+    tag: '编程',
+    short: 'Python 快速排序与边界处理',
+    prompt: '用 Python 写一个快速排序，处理空列表和重复元素，并说明时间复杂度'
+  },
+  {
+    icon: PenLine,
+    tag: '写作',
+    short: '润色产品介绍，简洁有力',
+    prompt: '帮我润色一段产品介绍，让表达更简洁有力，保留原有事实，不要添加夸张修饰'
+  },
+  {
+    icon: ListChecks,
+    tag: '效率',
+    short: '整理优先级执行计划',
+    prompt: '把一份复杂的任务清单整理成按优先级排序的执行计划，并标出每项的预期产出'
+  },
+  {
+    icon: Lightbulb,
+    tag: '学习',
+    short: '用生活例子解释量子纠缠',
+    prompt: '用通俗的语言和两个生活例子解释量子纠缠，最后给出一个常见误解'
+  }
+]
 
 export function ChatView({
   onToggleSidebar,
@@ -123,270 +205,406 @@ export function ChatView({
 }): React.ReactElement {
   const conv = useApp((s) => s.conv)
   const providers = useApp((s) => s.providers)
+  const metas = useApp((s) => s.metas)
   const streaming = useApp((s) => s.streaming)
   const settings = useApp((s) => s.settings)
-  const appInfo = useApp((s) => s.appInfo)
   const inspectorOpen = useApp((s) => s.inspectorOpen)
   const toggleInspector = useApp((s) => s.toggleInspector)
   const updateConv = useApp((s) => s.updateConv)
   const stop = useApp((s) => s.stop)
-  const setSettingsOpen = useApp((s) => s.setSettingsOpen)
+  const newConversation = useApp((s) => s.newConversation)
+  const renameConversation = useApp((s) => s.renameConversation)
+  const draftNonce = useApp((s) => s.draftNonce)
+  const appInfo = useApp((s) => s.appInfo)
 
-  const [convSettingsOpen, setConvSettingsOpen] = useState(false)
-  const [manualOpen, setManualOpen] = useState(false)
-  const [manualModel, setManualModel] = useState('')
+  const draftKey = conv?.id ?? `__new_${draftNonce}__`
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const nowRef = useRef(Date.now())
-
-  const draftKey = conv?.id ?? '__draft_new__'
   const draft = drafts[draftKey] ?? ''
-  const setDraft = (value: string): void => {
-    setDrafts((prev) => ({ ...prev, [draftKey]: value }))
-  }
+  const setDraft = (v: string): void => setDrafts((prev) => ({ ...prev, [draftKey]: v }))
 
-  const fallback = providers.find((p) => p.models.length > 0)
-  const providerId = conv?.providerId ?? fallback?.id ?? null
-  const targetProvider = providers.find((p) => p.id === providerId)
-  const model = conv?.model ?? targetProvider?.models[0] ?? null
-  const selectValue = providerId && model ? `${providerId}::${model}` : undefined
+  const [draftTarget, setDraftTarget] = useState<{ providerId: string | null; model: string | null } | null>(null)
+  const [draftParams, setDraftParams] = useState<ParamValues & { systemPrompt: string }>({
+    systemPrompt: '', temperature: null, maxTokens: null, topP: null
+  })
+
+  useEffect(() => {
+    setDraftTarget(null)
+    setDraftParams({ systemPrompt: '', temperature: null, maxTokens: null, topP: null })
+  }, [draftNonce])
+
+  const nowRef = useRef(Date.now())
+  const def = useMemo(() => defaultTarget(providers, metas), [providers, metas])
+  const providerId = conv ? conv.providerId ?? def.providerId : draftTarget?.providerId ?? def.providerId
+  const targetProvider = useMemo(
+    () => providers.find((p) => p.id === providerId),
+    [providers, providerId]
+  )
+  const model = conv
+    ? conv.model ?? targetProvider?.models[0] ?? def.model
+    : draftTarget?.model ?? targetProvider?.models[0] ?? def.model
+
+  const draftEffective = conv ? conv.systemPrompt : draftParams.systemPrompt
+  const curTemp = conv ? conv.temperature : draftParams.temperature
+  const curMaxTok = conv ? conv.maxTokens : draftParams.maxTokens
+  const curTopP = conv ? conv.topP : draftParams.topP
+  const systemActive = !!draftEffective.trim()
+
+  const paramSummary = useMemo(() => {
+    const parts: string[] = []
+    if (curTemp !== null) parts.push(`T ${curTemp}`)
+    if (curTopP !== null) parts.push(`P ${curTopP}`)
+    if (curMaxTok !== null) parts.push(`max ${curMaxTok}`)
+    return parts.length ? parts.join(' · ') : '默认参数'
+  }, [curTemp, curTopP, curMaxTok])
 
   const effectiveConv = useMemo<Conversation | null>(() => {
     if (conv) {
-      return conv.providerId && conv.model ? conv : { ...conv, providerId, model }
+      if (conv.providerId === providerId && conv.model === model) return conv
+      return { ...conv, providerId, model }
     }
     if (!providerId || !model) return null
-    const now = nowRef.current
     return {
       id: '__preview__',
       title: '新会话',
       providerId,
       model,
-      systemPrompt: '',
-      temperature: null,
-      maxTokens: null,
-      topP: null,
+      systemPrompt: draftParams.systemPrompt,
+      temperature: draftParams.temperature,
+      maxTokens: draftParams.maxTokens,
+      topP: draftParams.topP,
+      pinned: false,
       messages: [],
-      createdAt: now,
-      updatedAt: now
+      createdAt: nowRef.current,
+      updatedAt: nowRef.current
     }
-  }, [conv, providerId, model])
+  }, [conv, providerId, model, draftParams])
 
-  const paramParts: string[] = []
-  if (conv?.temperature != null) paramParts.push(`T ${conv.temperature}`)
-  if (conv?.maxTokens != null) paramParts.push(`${conv.maxTokens} tok`)
-  if (conv?.topP != null) paramParts.push(`P ${conv.topP}`)
-  const paramSummary = paramParts.length > 0 ? paramParts.join(' · ') : null
+  const settingsDialogValue = useMemo<Conversation | null>(() => {
+    if (conv) return { ...conv, providerId, model }
+    if (!providerId || !model) return null
+    return {
+      id: '__draft_settings__',
+      title: '新会话',
+      providerId,
+      model,
+      systemPrompt: draftParams.systemPrompt,
+      temperature: draftParams.temperature,
+      maxTokens: draftParams.maxTokens,
+      topP: draftParams.topP,
+      messages: [],
+      createdAt: nowRef.current,
+      updatedAt: nowRef.current
+    }
+  }, [conv, providerId, model, draftParams])
 
-  const onModelChange = async (v: string) => {
-    if (v === '__manual__') {
-      setManualModel('')
-      setManualOpen(true)
-      return
-    }
-    const idx = v.indexOf('::')
-    const pid = v.slice(0, idx)
-    const m = v.slice(idx + 2)
-    if (conv) {
-      await updateConv({ providerId: pid, model: m })
-    } else {
-      const c = await window.api.createConversation({ providerId: pid, model: m })
-      await useApp.getState().refreshMetas()
-      useApp.setState({ conv: c, lastRequest: null })
-    }
+  const [convSettingsOpen, setConvSettingsOpen] = useState(false)
+  const [manualOpen, setManualOpen] = useState(false)
+  const [manualModel, setManualModel] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [renameVal, setRenameVal] = useState('')
+
+  const handleSelectModel = async (pid: string, m: string): Promise<void> => {
+    if (useApp.getState().conv) await updateConv({ providerId: pid, model: m })
+    else setDraftTarget({ providerId: pid, model: m })
   }
 
-  const saveManual = async () => {
-    const m = manualModel.trim()
-    if (!m) return
-    const pid = providerId ?? providers[0]?.id
-    if (!pid) return
-    if (conv) await updateConv({ providerId: pid, model: m })
-    else {
-      const c = await window.api.createConversation({ providerId: pid, model: m })
-      await useApp.getState().refreshMetas()
-      useApp.setState({ conv: c, lastRequest: null })
-    }
-    setManualOpen(false)
-    toast.success(`已使用模型 ${m}`)
-  }
-
-  const openConvSettings = async (): Promise<void> => {
+  const handleParamsChange = (patch: Partial<ParamValues>): void => {
     if (useApp.getState().conv) {
-      setConvSettingsOpen(true)
-      return
+      void updateConv(patch)
+    } else {
+      setDraftParams((prev) => ({ ...prev, ...patch }))
     }
-    if (!providerId) {
-      setSettingsOpen(true, 'providers')
-      return
-    }
-    const c = await window.api.createConversation({ providerId, model })
-    await useApp.getState().refreshMetas()
-    useApp.setState({ conv: c, lastRequest: null })
-    setConvSettingsOpen(true)
+  }
+
+  const handleOpenConvSettings = (): void => setConvSettingsOpen(true)
+
+  const handleSaveConvSettings = async (patch: ConvParamPatch): Promise<void> => {
+    if (useApp.getState().conv) await updateConv(patch)
+    else setDraftParams((prev) => ({ ...prev, ...patch }))
   }
 
   const handleSend = async (text: string): Promise<void> => {
     const st = useApp.getState()
     let current = st.conv
     if (!current) {
-      current = await window.api.createConversation({ providerId, model })
-      await st.refreshMetas()
-      useApp.setState({ conv: current, lastRequest: null })
+      if (!providerId || !model) {
+        toast.error('请先选择中转站与模型')
+        return
+      }
+      try {
+        current = await window.api.createConversation({ providerId, model })
+        const hasParams =
+          !!draftParams.systemPrompt.trim() ||
+          draftParams.temperature !== null ||
+          draftParams.maxTokens !== null ||
+          draftParams.topP !== null
+        if (hasParams) {
+          current = await window.api.updateConversation({ ...current, ...draftParams })
+        }
+        await st.refreshMetas()
+        useApp.setState({ conv: current, lastRequest: null })
+      } catch (e) {
+        toast.error(String((e as Error).message ?? e))
+        return
+      }
     } else if (!current.providerId || !current.model) {
-      await st.updateConv({
-        providerId: current.providerId ?? providerId,
-        model: current.model ?? model
-      })
+      if (!providerId || !model) {
+        toast.error('请先选择中转站与模型')
+        return
+      }
+      await st.updateConv({ providerId, model })
     }
     await useApp.getState().send(text)
   }
 
+  const exportConv = async (format: 'md' | 'json'): Promise<void> => {
+    const cur = useApp.getState().conv
+    if (!cur) return
+    const r = await window.api.exportConversation(cur.id, format)
+    if (r.ok) toast.success(`已导出到 ${r.filePath}`)
+    else if (!r.canceled) toast.error(r.message ?? '导出失败')
+  }
+
+  const commitRename = (): void => {
+    setRenaming(false)
+    if (conv && renameVal.trim() && renameVal.trim() !== conv.title) {
+      void renameConversation(conv.id, renameVal)
+    }
+  }
+
+  const saveManual = async (): Promise<void> => {
+    const m = manualModel.trim()
+    if (!m) return
+    const pid = providerId ?? providers[0]?.id
+    if (!pid) {
+      toast.error('请先添加中转站')
+      return
+    }
+    await handleSelectModel(pid, m)
+    setManualOpen(false)
+  }
+
+  const isEmpty = !conv || conv.messages.length === 0
+
+  const composer = (
+    <PromptBox
+      value={draft}
+      onChange={setDraft}
+      streaming={!!streaming}
+      disabled={!providerId || !model}
+      sendOnEnter={settings.sendOnEnter}
+      systemActive={systemActive}
+      paramSummary={paramSummary}
+      paramsValue={{ temperature: curTemp, maxTokens: curMaxTok, topP: curTopP }}
+      onParamsChange={handleParamsChange}
+      onSend={(t) => void handleSend(t)}
+      onStop={stop}
+      onOpenConvSettings={handleOpenConvSettings}
+    />
+  )
+
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col bg-page">
       <header
         className={cn(
-          '@container drag flex h-11 shrink-0 items-center gap-2 border-b border-line bg-page px-3',
-          appInfo.platform === 'win32' && 'pr-[142px]'
+          'drag @container flex h-12 shrink-0 items-center justify-between gap-2 bg-page pl-2',
+          appInfo.platform === 'win32' ? 'pr-[146px]' : 'pr-2'
         )}
       >
-        <div className="no-drag flex shrink-0 items-center">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 no-drag"
-            onClick={onToggleSidebar}
-            aria-label={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
-            title="切换侧边栏 (Ctrl+B)"
-            data-testid="sidebar-toggle"
-          >
-            <PanelLeft size={16} />
-          </Button>
-        </div>
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate text-[13px] font-semibold text-ink">
-            {conv?.title ?? '新会话'}
-          </span>
-          {conv && conv.messages.length > 0 && (
-            <span className="shrink-0 font-mono text-[11px] text-ink-3 max-[1100px]:hidden">
-              {conv.messages.length} 条
-            </span>
-          )}
-        </div>
-        <div className="no-drag flex shrink-0 items-center gap-1.5">
-          <Select value={selectValue} onValueChange={(v) => void onModelChange(v)}>
-            <SelectTrigger className="h-8 w-[176px] min-w-0 text-xs @max-[520px]:w-[140px] @max-[400px]:w-[112px]" aria-label="选择模型" title="选择中转站与模型">
-              <SelectValue placeholder="选择中转站模型" />
-            </SelectTrigger>
-            <SelectContent>
-              {providers.map((p) => (
-                <SelectGroup key={p.id}>
-                  <SelectLabel>{p.name}</SelectLabel>
-                  {p.models.map((m) => (
-                    <SelectItem key={`${p.id}::${m}`} value={`${p.id}::${m}`}>{m}</SelectItem>
-                  ))}
-                  {providerId === p.id && model && !p.models.includes(model) && (
-                    <SelectItem value={`${p.id}::${model}`}>{model}（手动）</SelectItem>
-                  )}
-                </SelectGroup>
-              ))}
-              <SelectItem value="__manual__">手动输入模型名…</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="no-drag flex min-w-0 flex-1 items-center gap-1">
           <Button
             variant="ghost"
             size="iconSm"
-            className="h-8 w-8"
-            title="会话设置（System / 参数）"
-            aria-label="会话设置"
-            data-testid="conv-settings-btn"
-            onClick={() => void openConvSettings()}
-            disabled={!providerId}
+            className="h-8 w-8 shrink-0 rounded-lg text-ink-2"
+            data-testid="sidebar-toggle"
+            aria-label={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
+            title="切换侧边栏 (Ctrl+B)"
+            onClick={onToggleSidebar}
           >
-            <SlidersHorizontal size={15} />
+            <PanelLeft size={17} strokeWidth={1.7} />
           </Button>
+          {!sidebarOpen && (
+            <Button
+              variant="ghost"
+              size="iconSm"
+              className="h-8 w-8 shrink-0 rounded-lg text-ink-2"
+              aria-label="新聊天"
+              title="新聊天 (Ctrl+N)"
+              onClick={() => void newConversation()}
+            >
+              <SquarePen size={17} strokeWidth={1.7} />
+            </Button>
+          )}
+
+          <ModelPicker
+            providerId={providerId}
+            model={model}
+            onSelect={handleSelectModel}
+            onManual={() => { setManualModel(model ?? ''); setManualOpen(true) }}
+          />
+
+          {conv && conv.messages.length > 0 && (
+            <div className="hidden min-w-0 @min-[760px]:block">
+              {renaming ? (
+                <Input
+                  autoFocus
+                  value={renameVal}
+                  onChange={(e) => setRenameVal(e.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) commitRename()
+                    if (e.key === 'Escape') { setRenaming(false); setRenameVal(conv.title) }
+                  }}
+                  className="h-7 w-[180px] text-xs"
+                  aria-label="会话标题"
+                />
+              ) : (
+                <button
+                  type="button"
+                  title="点击重命名会话"
+                  className="max-w-[200px] truncate rounded-lg px-2 py-1 text-[12.5px] text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink"
+                  onClick={() => { setRenameVal(conv.title); setRenaming(true) }}
+                >
+                  {conv.title}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="no-drag flex shrink-0 items-center gap-1">
           <Button
-            variant="outline"
-            size="sm"
-            className={cn(
-              'h-8 gap-1.5 px-2 text-xs @min-[440px]:px-2.5',
-              inspectorOpen && 'border-accent/30 bg-accent-soft text-accent-2 hover:bg-accent-soft hover:text-accent-2'
-            )}
-            title="请求检查器：实时预览与实际发送的 JSON (Ctrl+J)"
-            aria-pressed={inspectorOpen}
+            variant="ghost"
+            size="iconSm"
+            className={cn('h-8 w-8 rounded-lg text-ink-2', convSettingsOpen && 'bg-surface-2 text-ink')}
+            data-testid="conv-settings-btn"
+            aria-label="会话设置"
+            title="会话参数与 System 提示词"
+            onClick={handleOpenConvSettings}
+          >
+            <SlidersHorizontal size={16} strokeWidth={1.7} />
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="iconSm"
+                className="h-8 w-8 rounded-lg text-ink-2"
+                aria-label="导出会话"
+                title="导出会话"
+                disabled={!conv || conv.messages.length === 0}
+              >
+                <Download size={16} strokeWidth={1.7} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem disabled={!conv || conv.messages.length === 0} onSelect={() => void exportConv('md')}>
+                导出 Markdown
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!conv || conv.messages.length === 0} onSelect={() => void exportConv('json')}>
+                导出 JSON
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            variant="ghost"
+            size="iconSm"
+            className={cn('h-8 w-8 rounded-lg text-ink-2', inspectorOpen && 'bg-surface-3 text-ink')}
             data-testid="inspector-toggle"
+            aria-pressed={inspectorOpen}
+            aria-label="请求预览"
+            title="请求预览 (Ctrl+J)"
             onClick={toggleInspector}
           >
-            <Braces />
-            <span className="hidden @min-[440px]:inline">请求预览</span>
+            <Braces size={16} strokeWidth={1.7} />
           </Button>
         </div>
       </header>
 
       <div className="relative flex min-h-0 flex-1 bg-page">
         <div className="flex min-w-0 flex-1 flex-col">
-          <MessageList
-            onPickSuggestion={(t) => {
-              setDraft(t)
-              requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.u452-ta')?.focus())
-            }}
-          />
-          <div className="shrink-0 px-5 pb-3.5 pt-2 max-[640px]:px-3">
-            <div className="mx-auto w-full max-w-[740px]">
-              <PromptBox
-                value={draft}
-                onChange={setDraft}
-                streaming={!!streaming}
-                disabled={!providerId || !model}
-                sendOnEnter={settings.sendOnEnter}
-                systemActive={!!conv?.systemPrompt.trim()}
-                paramSummary={paramSummary}
-                onSend={(t) => void handleSend(t)}
-                onStop={stop}
-                onOpenConvSettings={() => void openConvSettings()}
-              />
-              <p className="mt-2 text-center text-[11px] text-ink-3">
-                只发送你写的内容 · 会话相互隔离 ·{' '}
-                <button
-                  type="button"
-                  className="cursor-pointer text-accent-2 hover:underline"
-                  onClick={toggleInspector}
-                >
-                  核验请求内容
-                </button>
-              </p>
+          {isEmpty ? (
+            <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-[5vh] pt-4">
+              <div className="w-full max-w-[768px]">
+                <EmptyState
+                  title="有什么可以帮忙的？"
+                  desc="0 条内置 System 提示词 · 会话相互隔离 · 请求逐字可核验"
+                />
+                <div className="mt-7">{composer}</div>
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {SUGGESTIONS.map((s) => (
+                    <button
+                      key={s.tag}
+                      type="button"
+                      className="rounded-2xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-2"
+                      onClick={() => {
+                        setDraft(s.prompt)
+                        requestAnimationFrame(() => {
+                          window.dispatchEvent(new Event('purechat:focus-composer'))
+                        })
+                      }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <s.icon size={14} className="shrink-0 text-ink-3" />
+                        <span className="text-[13px] font-medium text-ink">{s.tag}</span>
+                      </span>
+                      <span className="mt-1 block truncate text-[12px] text-ink-3">{s.short}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            <>
+              <MessageList />
+              <div className="shrink-0 px-4 pb-3 pt-1.5 sm:px-6">
+                <div className="mx-auto w-full max-w-[768px]">
+                  {composer}
+                  <p className="mt-2 text-center text-[11px] text-ink-3">
+                    只发送你写的内容与当前会话历史 · 不含隐藏提示词
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
         </div>
+
         <Inspector
           draftText={draft}
           effectiveConv={effectiveConv}
-          onOpenConvSettings={() => void openConvSettings()}
+          onOpenConvSettings={handleOpenConvSettings}
         />
       </div>
 
-      <ConvSettingsDialog open={convSettingsOpen} onOpenChange={setConvSettingsOpen} />
+      <ConvSettingsDialog
+        open={convSettingsOpen}
+        onOpenChange={setConvSettingsOpen}
+        value={settingsDialogValue}
+        onSave={handleSaveConvSettings}
+      />
 
       <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>手动输入模型名</DialogTitle>
-            <DialogDescription>用于中转站未列出模型的情况，将使用当前选中的中转站。</DialogDescription>
-          </DialogHeader>
-          <Label htmlFor="manual-model-input" className="sr-only">模型名称</Label>
+        <DialogContent className="max-w-[420px]">
+          <DialogTitle>手动输入模型名</DialogTitle>
+          <DialogDescription>直接填写中转站支持的模型 ID，适用于未出现在模型列表中的模型。</DialogDescription>
           <Input
-            id="manual-model-input"
+            autoFocus
             value={manualModel}
             onChange={(e) => setManualModel(e.target.value)}
-            placeholder="例如 gpt-5.2"
-            autoFocus
-            onKeyDown={(e) => { if (e.key === 'Enter') void saveManual() }}
+            placeholder="例如 gpt-5.2-codex"
+            className="font-mono"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) void saveManual()
+            }}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setManualOpen(false)}>取消</Button>
-            <Button onClick={() => void saveManual()} disabled={!manualModel.trim()}>确定</Button>
+            <Button disabled={!manualModel.trim()} onClick={() => void saveManual()}>使用此模型</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   )
 }

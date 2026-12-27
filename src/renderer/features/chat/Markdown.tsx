@@ -34,6 +34,13 @@ export const Markdown = React.memo(function Markdown({ content }: { content: str
               </div>
             )
           },
+          table({ children }) {
+            return (
+              <div className="table-wrap">
+                <table>{children}</table>
+              </div>
+            )
+          },
           a({ children, href }) {
             return (
               <a

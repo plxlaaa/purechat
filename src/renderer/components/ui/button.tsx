@@ -5,22 +5,22 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[13px] font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent/25 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4',
+  'inline-flex cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/20 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4',
   {
     variants: {
       variant: {
-        default: 'bg-accent text-accent-ink shadow-sm hover:bg-accent-hover',
-        gradient: 'bg-accent text-accent-ink shadow-sm hover:bg-accent-hover',
-        outline: 'border border-line-2 bg-surface text-ink hover:bg-surface-2',
-        secondary: 'border border-line bg-surface-2 text-ink hover:bg-surface-3',
+        default: 'bg-ink text-page shadow-none hover:bg-ink/90',
+        gradient: 'bg-ink text-page shadow-none hover:bg-ink/90',
+        outline: 'border border-line-2 bg-transparent text-ink hover:bg-surface-2',
+        secondary: 'bg-surface-2 text-ink hover:bg-surface-3',
         ghost: 'text-ink-2 hover:bg-surface-2 hover:text-ink',
         destructive: 'border border-danger/25 bg-danger/10 text-danger hover:bg-danger/15',
-        link: 'text-accent-2 underline-offset-4 hover:underline'
+        link: 'text-ink underline underline-offset-4'
       },
       size: {
         default: 'h-9 px-3.5',
         sm: 'h-8 px-2.5 text-xs',
-        lg: 'h-10 px-5 text-sm',
+        lg: 'h-10 rounded-xl px-5 text-sm',
         icon: 'h-9 w-9',
         iconSm: 'h-8 w-8'
       }

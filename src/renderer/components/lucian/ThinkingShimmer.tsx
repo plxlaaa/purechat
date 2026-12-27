@@ -31,15 +31,11 @@ export function ThinkingShimmer({ live, reasoning }: Props): React.ReactElement 
       <button
         type="button"
         className="u453-h"
-        aria-expanded={open}
+        aria-expanded={expandable ? open : undefined}
         onClick={() => expandable && setOpen(!open)}
         style={expandable ? undefined : { cursor: 'default' }}
       >
-        <span className="u453-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 1.6c.8 5.3 5.1 9.6 10.4 10.4-5.3.8-9.6 5.1-10.4 10.4C11.2 17.1 6.9 12.8 1.6 12 6.9 11.2 11.2 6.9 12 1.6Z" />
-          </svg>
-        </span>
+        <span className="u453-dot" aria-hidden="true" />
         <span className="u453-tx">
           <span className="u453-a">思考中…</span>
           <span className="u453-b">{seconds > 0 ? `已思考 ${seconds} 秒` : '已完成思考'}</span>

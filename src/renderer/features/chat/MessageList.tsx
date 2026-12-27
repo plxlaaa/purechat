@@ -1,168 +1,325 @@
-import { useEffect, useRef } from 'react'
-import { AlertTriangle, ArrowUpRight, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDown, Braces, Pencil, RefreshCw, Square, Volume2 } from 'lucide-react'
+import { toast } from 'sonner'
 import type { ChatMessage } from '@shared/types'
+import { cn } from '@/lib/utils'
 import { useApp } from '@/state/store'
-import { relativeTime } from '@/lib/utils'
-import { Markdown } from './Markdown'
-import { ThinkingShimmer } from '@/components/lucian/ThinkingShimmer'
-import { CopyButton } from '@/components/lucian/CopyButton'
-import { EmptyState } from '@/components/lucian/EmptyState'
 import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/lucian/CopyButton'
+import { ThinkingShimmer } from '@/components/lucian/ThinkingShimmer'
 import { Logo } from '@/components/Logo'
+import { Markdown } from './Markdown'
 
-const SUGGESTIONS = [
-  { tag: '编程', text: '用 Python 写一个快速排序，并解释时间复杂度' },
-  { tag: '写作', text: '帮我润色一段产品介绍，让表达更简洁有力' },
-  { tag: '效率', text: '把一份复杂的任务清单整理成按优先级排序的执行计划' },
-  { tag: '学习', text: '用通俗的语言和例子解释量子纠缠' }
-]
+function speakText(text: string, onDone: () => void): void {
+  if (!('speechSynthesis' in window)) return
+  window.speechSynthesis.cancel()
+  const clean = text
+    .replace(/```[\s\S]*?```/g, '，代码片段省略，')
+    .replace(/[#*`_>~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!clean) {
+    onDone()
+    return
+  }
+  const u = new SpeechSynthesisUtterance(clean.slice(0, 4000))
+  u.lang = 'zh-CN'
+  u.onend = onDone
+  u.onerror = onDone
+  window.speechSynthesis.speak(u)
+}
 
-function MessageItem({
-  m,
-  isStreaming,
-  isLastAssistant,
-  onRegenerate
-}: {
-  m: ChatMessage
-  isStreaming: boolean
-  isLastAssistant: boolean
-  onRegenerate: () => void
-}): React.ReactElement {
-  if (m.role === 'user') {
+function UserItem({ m, index }: { m: ChatMessage; index: number }): React.ReactElement {
+  const streaming = useApp((s) => s.streaming)
+  const editMessage = useApp((s) => s.editMessage)
+  const messages = useApp((s) => s.conv?.messages)
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(m.content)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (streaming) setEditing(false)
+  }, [streaming])
+
+  const laterCount = Math.max(0, (messages?.length ?? index + 1) - index - 1)
+
+  const submit = async (): Promise<void> => {
+    const t = text.trim()
+    if (!t || saving) return
+    setSaving(true)
+    try {
+      await editMessage(m.id, t)
+      setEditing(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (editing) {
     return (
-      <div className="group flex flex-col items-end">
-        <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-bubble px-4 py-2.5 text-[14.5px] leading-[1.7] text-ink max-[640px]:max-w-[92%]">
-          {m.content}
-        </div>
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-3 opacity-80 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <span>{relativeTime(m.createdAt)}</span>
-          <CopyButton text={m.content} />
+      <div className="flex w-full flex-col items-end">
+        <div className="w-full rounded-2xl border border-line-2 bg-surface p-3">
+          <textarea
+            autoFocus
+            value={text}
+            rows={3}
+            aria-label="编辑消息内容"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { setEditing(false); setText(m.content) }
+              if (
+                e.key === 'Enter' &&
+                (e.ctrlKey || e.metaKey) &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229
+              ) {
+                e.preventDefault()
+                void submit()
+              }
+            }}
+            className="max-h-64 min-h-[60px] w-full resize-y bg-transparent text-[15px] leading-6 text-ink outline-none"
+          />
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11.5px] text-ink-3">
+              {laterCount > 0
+                ? `发送后将替换此消息及之后的 ${laterCount} 条消息`
+                : '发送后将从这里重新生成回复'}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => { setEditing(false); setText(m.content) }}
+              >
+                取消
+              </Button>
+              <Button
+                size="sm"
+                disabled={!!streaming || saving || !text.trim()}
+                onClick={() => void submit()}
+              >
+                保存并发送
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="group">
-      <div className="flex items-center gap-2.5">
-        <Logo size={24} />
-        <span className="max-w-[260px] truncate text-[12.5px] font-semibold text-ink">{m.model ?? '助手'}</span>
-        <span className="text-[11px] text-ink-3">· {relativeTime(m.createdAt)}</span>
+    <div className="flex flex-col items-end">
+      <div
+        className="max-w-[85%] rounded-[24px] bg-bubble px-4 py-2.5 text-ink sm:max-w-[75%] max-[640px]:max-w-[92%]"
+        style={{ fontSize: 'var(--ux-chat-font-size, 15.5px)', lineHeight: 1.65 }}
+      >
+        <div className="whitespace-pre-wrap break-words">{m.content}</div>
       </div>
-      <div className="mt-2">
-        <ThinkingShimmer live={isStreaming && !m.content} reasoning={m.reasoning} />
-        {isStreaming ? (
-          <div className="whitespace-pre-wrap break-words text-[14.5px] leading-[1.75] text-ink">
-            {m.content}
-            <span className="stream-caret" aria-hidden="true" />
-          </div>
-        ) : m.content ? (
-          <Markdown content={m.content} />
-        ) : null}
-        {m.error && (
-          <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-danger/30 bg-surface px-3.5 py-3 text-[13px] text-danger">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-            <div className="min-w-0">
-              <div className="font-semibold">请求失败</div>
-              <div className="mt-0.5 break-words leading-5">{m.error}</div>
-              {isLastAssistant && (
-                <Button size="sm" variant="outline" className="mt-2.5" onClick={onRegenerate}>
-                  <RefreshCw /> 重试
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-        {!isStreaming && m.content && (
-          <div className="mt-2 flex items-center gap-1 opacity-80 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            <CopyButton text={m.content} />
-            {isLastAssistant && (
-              <Button variant="ghost" size="iconSm" className="h-7 w-7" onClick={onRegenerate} title="重新生成" aria-label="重新生成">
-                <RefreshCw size={14} />
-              </Button>
-            )}
-          </div>
-        )}
+      <div className="mt-1 flex items-center gap-0.5">
+        <CopyButton text={m.content} />
+        <button
+          type="button"
+          aria-label="编辑消息"
+          title="编辑并重发"
+          disabled={!!streaming}
+          className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-40"
+          onClick={() => { setText(m.content); setEditing(true) }}
+        >
+          <Pencil size={14} />
+        </button>
       </div>
     </div>
   )
 }
 
-export function MessageList({ onPickSuggestion }: { onPickSuggestion: (text: string) => void }): React.ReactElement {
-  const conv = useApp((s) => s.conv)
+function AssistantItem({
+  m,
+  isLast
+}: {
+  m: ChatMessage
+  isLast: boolean
+}): React.ReactElement {
   const streaming = useApp((s) => s.streaming)
   const regenerate = useApp((s) => s.regenerate)
-  const ref = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
+  const toggleInspector = useApp((s) => s.toggleInspector)
+  const isStreaming = !!streaming && isLast && streaming.messageId === m.id
+  const [speakingId, setSpeakingId] = useState<string | null>(null)
 
+  useEffect(() => {
+    return () => {
+      if (speakingId === m.id && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+    }
+  }, [speakingId, m.id])
+
+  const hasTts = typeof window !== 'undefined' && 'speechSynthesis' in window
+
+  return (
+    <div className="group/msg w-full">
+      <div className="flex items-center gap-2">
+        <Logo size={22} />
+        <span className="max-w-[280px] truncate text-[13px] font-medium text-ink-2">
+          {m.model ?? '助手'}
+        </span>
+      </div>
+
+      {(isStreaming && !m.content) || m.reasoning ? (
+        <div className="mt-2">
+          <ThinkingShimmer live={isStreaming && !m.content} reasoning={m.reasoning} />
+        </div>
+      ) : null}
+
+      {m.content ? (
+        <div className="mt-1.5">
+          <Markdown content={m.content} />
+          {isStreaming && (
+            <div className="mt-2 h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" />
+          )}
+        </div>
+      ) : null}
+
+      {m.error && (
+        <div className="mt-3 rounded-xl border border-danger/25 bg-danger/5 p-3.5 text-[13px]">
+          <div className="font-semibold text-danger">请求失败</div>
+          <div className="mt-1 break-words leading-5 text-ink-2">{m.error}</div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!streaming}
+              onClick={() => void regenerate(m.id)}
+            >
+              <RefreshCw /> 重试
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                if (!useApp.getState().inspectorOpen) toggleInspector()
+                window.dispatchEvent(new Event('purechat:inspector-sent'))
+              }}
+            >
+              <Braces /> 查看实发请求
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!isStreaming && (m.content || m.error) && (
+        <div className="mt-2 flex items-center gap-0.5">
+          {m.content ? <CopyButton text={m.content} /> : null}
+          <button
+            type="button"
+            aria-label="重新生成"
+            title="从此条重新生成"
+            disabled={!!streaming}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-40"
+            onClick={() => void regenerate(m.id)}
+          >
+            <RefreshCw size={14} />
+          </button>
+          {hasTts && m.content ? (
+            <button
+              type="button"
+              aria-label={speakingId === m.id ? '停止朗读' : '朗读'}
+              title={speakingId === m.id ? '停止朗读' : '朗读回复'}
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded-md transition-colors',
+                speakingId === m.id
+                  ? 'bg-surface-2 text-ink'
+                  : 'text-ink-3 hover:bg-surface-2 hover:text-ink'
+              )}
+              onClick={() => {
+                if (speakingId === m.id) {
+                  window.speechSynthesis.cancel()
+                  setSpeakingId(null)
+                } else {
+                  setSpeakingId(m.id)
+                  speakText(m.content, () => setSpeakingId(null))
+                  toast.info('开始朗读回复', { duration: 1500 })
+                }
+              }}
+            >
+              {speakingId === m.id ? <Square size={13} /> : <Volume2 size={15} />}
+            </button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function MessageList(): React.ReactElement {
+  const conv = useApp((s) => s.conv)
   const messages = conv?.messages ?? []
-  const lastContent = messages.length > 0 ? messages[messages.length - 1].content : ''
+  const last = messages[messages.length - 1]
+  const lastContent = last?.content ?? ''
+  const lastReasoning = last?.reasoning ?? ''
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const [showJump, setShowJump] = useState(false)
+
+  const scrollToBottom = (smooth = false): void => {
+    const el = scrollRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  }
 
   useEffect(() => {
     stick.current = true
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight
+    setShowJump(false)
+    scrollToBottom(false)
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
   }, [conv?.id])
 
   useEffect(() => {
-    if (stick.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight
-  }, [messages.length, lastContent])
+    if (stick.current) scrollToBottom(false)
+  }, [messages.length, lastContent, lastReasoning])
 
-  if (!conv || messages.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center overflow-y-auto py-10">
-        <div className="w-full max-w-[640px]">
-          <EmptyState
-            title="开始一段干净的对话"
-            desc="不注入隐藏提示词，不跨会话串上下文。每一次请求的内容，都可以在右侧请求预览中逐字核验。"
-          >
-            <div className="grid w-full grid-cols-2 gap-2.5 px-6 max-[520px]:grid-cols-1">
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s.tag}
-                  type="button"
-                  onClick={() => onPickSuggestion(s.text)}
-                  className="group cursor-pointer rounded-xl border border-line bg-surface p-3.5 text-left transition-colors duration-150 hover:border-accent/40 hover:bg-surface-2"
-                >
-                  <span className="flex items-center justify-between text-[11px] font-medium text-ink-3">
-                    <span>{s.tag}</span>
-                    <ArrowUpRight size={14} className="text-ink-3 transition-colors group-hover:text-accent-2" />
-                  </span>
-                  <span className="mt-1.5 block text-[13px] leading-5 text-ink">{s.text}</span>
-                </button>
-              ))}
-            </div>
-          </EmptyState>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px] text-ink-3">
-            <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} className="text-mint" /> 0 条内置 System</span>
-            <span>会话相互隔离</span>
-            <span>参数默认不发送</span>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => {
+    return () => {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    }
+  }, [])
 
   return (
-    <div
-      ref={ref}
-      className="flex-1 overflow-y-auto px-6 py-6 max-[640px]:px-4"
-      onScroll={() => {
-        const el = ref.current
-        if (el) stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 90
-      }}
-    >
-      <div className="mx-auto max-w-[740px] space-y-7">
-        {messages.map((m, i) => (
-          <MessageItem
-            key={m.id}
-            m={m}
-            isStreaming={streaming?.messageId === m.id}
-            isLastAssistant={m.role === 'assistant' && i === messages.length - 1}
-            onRegenerate={() => void regenerate()}
-          />
-        ))}
-        <div className="h-1" />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={() => {
+          const el = scrollRef.current
+          if (!el) return
+          const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 90
+          stick.current = nearBottom
+          setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 140)
+        }}
+        className="flex-1 overflow-y-auto px-4 sm:px-6"
+      >
+        <div className="mx-auto flex max-w-[768px] flex-col pb-8 pt-5">
+          {messages.map((m, i) => (
+            <div key={m.id} className={cn(m.role === 'user' ? 'mt-7' : 'mt-3', i === 0 && 'mt-0')}>
+              {m.role === 'user' ? (
+                <UserItem m={m} index={i} />
+              ) : (
+                <AssistantItem m={m} isLast={i === messages.length - 1} />
+              )}
+            </div>
+          ))}
+          <div className="h-1" />
+        </div>
       </div>
+
+      {showJump && (
+        <button
+          type="button"
+          aria-label="回到底部"
+          title="回到底部"
+          className="absolute bottom-3 left-1/2 z-10 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-md transition-colors hover:bg-surface-2"
+          onClick={() => { stick.current = true; scrollToBottom(true) }}
+        >
+          <ArrowDown size={16} />
+        </button>
+      )}
     </div>
   )
 }

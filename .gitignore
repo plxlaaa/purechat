@@ -6,3 +6,4 @@ release/
 .smoke-home*/
 smoke-*.png
 *.log
+.ci-home/

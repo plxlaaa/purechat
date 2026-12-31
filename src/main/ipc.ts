@@ -14,7 +14,9 @@ import {
   Settings
 } from '../shared/types'
 import * as store from './store'
-import { buildPreview, fetchModels, historyMessages, sendChat } from './api/client'
+import { buildPreview, fetchModels, requestHistory, sendChat } from './api/client'
+import { runAgent } from './agent/loop'
+import { harnessMode } from './agent/tools'
 
 type GetWin = () => BrowserWindow | null
 
@@ -34,6 +36,11 @@ const controllers = new Map<string, AbortController>()
 const activeRuns = new Map<string, ActiveRun>()
 const startingConvs = new Set<string>()
 const lastRequestsByConv = new Map<string, RequestPayload>()
+const approvalWaiters = new Map<string, { requestId: string; respond: (approved: boolean) => void }>()
+
+function defaultWorkspace(): string {
+  return path.join(app.getPath('documents'), 'PureChat Workspace')
+}
 
 function emit(getWin: GetWin, ev: ChatEvent): void {
   const win = getWin()
@@ -41,7 +48,10 @@ function emit(getWin: GetWin, ev: ChatEvent): void {
 }
 
 function cloneConv(c: Conversation): Conversation {
-  return { ...c, messages: c.messages.map((m) => ({ ...m })) }
+  return {
+    ...c,
+    messages: c.messages.map((m) => ({ ...m, agentSteps: m.agentSteps?.map((step) => ({ ...step })) }))
+  }
 }
 
 function applyMeta(target: Conversation, src: Conversation): void {
@@ -53,6 +63,8 @@ function applyMeta(target: Conversation, src: Conversation): void {
   target.maxTokens = src.maxTokens
   target.topP = src.topP
   target.pinned = src.pinned
+  target.mode = src.mode
+  target.workspace = src.workspace
 }
 
 async function runChat(
@@ -102,8 +114,16 @@ async function runChat(
       }
     }
 
-    // 纯净关键：先基于真实历史构造请求，再加入空的 assistant 占位消息
-    const history = historyMessages(conv)
+    const mode = harnessMode(conv)
+    let workspace = ''
+    if (mode === 'agent') {
+      const settings = await store.getSettings()
+      workspace = (conv.workspace || settings.agentWorkspace || defaultWorkspace()).trim()
+      conv.workspace = workspace
+      await fs.mkdir(workspace, { recursive: true })
+    }
+    // Build history before adding the empty visible assistant placeholder.
+    const history = requestHistory(conv, workspace)
     const assistant: ChatMessage = {
       id: randomUUID(),
       role: 'assistant',
@@ -130,7 +150,7 @@ async function runChat(
     ): Promise<void> => {
       if (finished) return
       finished = true
-      assistant.content = acc
+      assistant.content = acc || (mode === 'agent' && assistant.agentSteps?.length && kind === 'done' ? '本轮 Agent 工具操作已完成。' : '')
       if (reasoningAcc) assistant.reasoning = reasoningAcc
       if (kind === 'error' && message) assistant.error = message
 
@@ -145,6 +165,9 @@ async function runChat(
       } finally {
         if (activeRuns.get(conv.id)?.requestId === requestId) activeRuns.delete(conv.id)
         controllers.delete(requestId)
+        for (const [key, waiter] of approvalWaiters) {
+          if (waiter.requestId === requestId) waiter.respond(false)
+        }
         const snapshot = cloneConv(conv)
         if (kind === 'done') emit(getWin, { requestId, type: 'done', conversation: snapshot })
         else if (kind === 'aborted') emit(getWin, { requestId, type: 'aborted', conversation: snapshot })
@@ -161,33 +184,70 @@ async function runChat(
 
     emit(getWin, { requestId, type: 'start', conversation: cloneConv(conv) })
 
-    void sendChat(provider, conv.model, history, conv, controller.signal, {
-      onRequest: (payload) => {
+    const handlers = {
+      onRequest: (payload: RequestPayload) => {
         lastRequestsByConv.set(conv.id, payload)
         emit(getWin, { requestId, type: 'request', payload })
       },
-      onDelta: (text) => {
+      onDelta: (text: string) => {
         if (finished) return
         acc += text
         assistant.content = acc
         emit(getWin, { requestId, type: 'delta', messageId: assistant.id, text })
       },
-      onReasoning: (text) => {
+      onReasoning: (text: string) => {
         if (finished) return
         reasoningAcc += text
         assistant.reasoning = reasoningAcc
         emit(getWin, { requestId, type: 'reasoning', messageId: assistant.id, text })
       },
-      onDone: () => {
-        void finish('done')
-      },
-      onError: (message) => {
-        void finish('error', message)
-      },
-      onAborted: () => {
-        void finish('aborted')
-      }
-    }).catch((e) => {
+      onDone: () => { void finish('done') },
+      onError: (message: string) => { void finish('error', message) },
+      onAborted: () => { void finish('aborted') }
+    }
+
+    const onStep = async (step: import('../shared/types').AgentStep): Promise<void> => {
+      if (finished) return
+      const steps = [...(assistant.agentSteps ?? [])]
+      const index = steps.findIndex((x) => x.id === step.id)
+      if (index >= 0) steps[index] = step
+      else steps.push(step)
+      assistant.agentSteps = steps
+      emit(getWin, { requestId, type: 'tool', messageId: assistant.id, step: { ...step } })
+      if (activeRuns.get(conv.id)?.requestId === requestId) await store.saveConversation(conv)
+    }
+
+    const requestApproval = (step: import('../shared/types').AgentStep): Promise<boolean> => {
+      const key = `${requestId}:${step.id}`
+      return new Promise<boolean>((resolve) => {
+        let settled = false
+        const respond = (approved: boolean): void => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          controller.signal.removeEventListener('abort', onAbort)
+          approvalWaiters.delete(key)
+          resolve(approved)
+        }
+        const onAbort = (): void => respond(false)
+        const timer = setTimeout(() => respond(false), 10 * 60 * 1000)
+        approvalWaiters.set(key, { requestId, respond })
+        controller.signal.addEventListener('abort', onAbort, { once: true })
+        emit(getWin, {
+          requestId,
+          type: 'approval',
+          approval: { requestId, messageId: assistant.id, conversationId: conv.id, step }
+        })
+      })
+    }
+
+    const task = mode === 'agent'
+      ? runAgent({
+          provider, model: conv.model, conversation: conv, history, workspace,
+          signal: controller.signal, handlers, onStep, requestApproval
+        })
+      : sendChat(provider, conv.model, history, conv, controller.signal, handlers)
+    void task.catch((e) => {
       void finish('error', String((e as Error)?.message ?? e))
     })
 
@@ -198,13 +258,16 @@ async function runChat(
 }
 
 function toMarkdown(c: Conversation): string {
-  const lines: string[] = [`# ${c.title}`, '']
+  const lines: string[] = [`# ${c.title}`, '', `> 模式：${harnessMode(c) === 'agent' ? 'Agent' : '纯净对话'}${c.workspace ? ` · 工作目录：${c.workspace}` : ''}`, '']
   if (c.systemPrompt.trim()) {
     lines.push('## System Prompt', '', c.systemPrompt, '')
   }
   lines.push(`> 模型：${c.model ?? '未选择'} · 导出时间：${new Date().toLocaleString('zh-CN')}`, '')
   for (const m of c.messages) {
     lines.push(m.role === 'user' ? '## 用户' : '## 助手', '', m.content || (m.error ? `（错误：${m.error}）` : ''), '')
+    if (m.agentSteps?.length) {
+      for (const step of m.agentSteps) lines.push(`> 工具 ${step.name}：${step.status}${step.summary ? ` · ${step.summary}` : ''}`, '')
+    }
   }
   return lines.join('\n')
 }
@@ -238,13 +301,16 @@ export function registerIpc(getWin: GetWin): void {
   ipcMain.handle('conversations:search', (_e, query: string) => store.searchConversations(query))
   ipcMain.handle(
     'conversations:create',
-    async (_e, partial?: Partial<Pick<Conversation, 'providerId' | 'model'>>) => {
+    async (_e, partial?: Partial<Pick<Conversation, 'providerId' | 'model' | 'mode' | 'workspace'>>) => {
       const now = Date.now()
+      const settings = await store.getSettings()
       const conv: Conversation = {
         id: randomUUID(),
         title: '新会话',
         providerId: partial?.providerId ?? null,
         model: partial?.model ?? null,
+        mode: partial?.mode ?? settings.defaultMode ?? 'agent',
+        workspace: partial?.workspace ?? settings.agentWorkspace ?? '',
         systemPrompt: '',
         temperature: null,
         maxTokens: null,
@@ -306,7 +372,9 @@ export function registerIpc(getWin: GetWin): void {
           createdAt: Date.now()
         })
       }
-      return buildPreview(conv, provider, format)
+      const settings = await store.getSettings()
+      const workspace = (conv.workspace || settings.agentWorkspace || defaultWorkspace()).trim()
+      return buildPreview(conv, provider, format, workspace)
     }
   )
 
@@ -321,6 +389,21 @@ export function registerIpc(getWin: GetWin): void {
   )
   ipcMain.handle('chat:abort', (_e, requestId: string) => {
     controllers.get(requestId)?.abort()
+  })
+
+  ipcMain.handle('agent:approval', (_e, requestId: string, stepId: string, approved: boolean) => {
+    approvalWaiters.get(`${requestId}:${stepId}`)?.respond(!!approved)
+  })
+  ipcMain.handle('agent:chooseWorkspace', async () => {
+    const win = getWin()
+    if (!win) return null
+    const settings = await store.getSettings()
+    const result = await dialog.showOpenDialog(win, {
+      title: '选择 Agent 工作目录',
+      defaultPath: settings.agentWorkspace || defaultWorkspace(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return result.canceled ? null : result.filePaths[0] ?? null
   })
 
   ipcMain.handle('export:conversation', async (_e, convId: string, format: 'md' | 'json') => {

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import type {
+  AgentApprovalRequest,
   ChatEvent,
   Conversation,
   ConversationMeta,
@@ -38,6 +39,7 @@ interface AppState {
   settingsTab: string
   inspectorOpen: boolean
   draftNonce: number
+  agentApproval: AgentApprovalRequest | null
 
   init: () => Promise<void>
   refreshMetas: () => Promise<void>
@@ -59,6 +61,7 @@ interface AppState {
   applyChatEvent: (ev: ChatEvent) => void
   setSettingsOpen: (open: boolean, tab?: string) => void
   toggleInspector: () => void
+  respondAgentApproval: (approved: boolean) => Promise<void>
 }
 
 const pending = new Map<string, { content: string; reasoning: string }>()
@@ -150,11 +153,12 @@ export const useApp = create<AppState>((set, get) => {
     lastRequest: null,
     lastRequests: {},
     updateStatus: { state: 'idle' },
-    appInfo: { version: '1.2.0', platform: 'win32', packaged: true },
+    appInfo: { version: '1.3.0', platform: 'win32', packaged: true },
     settingsOpen: false,
     settingsTab: 'providers',
     inspectorOpen: false,
     draftNonce: 0,
+    agentApproval: null,
 
     init: async () => {
       if (initialized) return
@@ -475,6 +479,28 @@ export const useApp = create<AppState>((set, get) => {
           startFlusher()
           break
         }
+        case 'tool': {
+          const convId = msgConv.get(ev.messageId) ?? requestConv.get(ev.requestId)
+          const nextApproval = state.agentApproval?.requestId === ev.requestId && state.agentApproval.step.id === ev.step.id && ev.step.status !== 'awaiting_approval'
+            ? null
+            : state.agentApproval
+          if (convId && state.conv?.id === convId) {
+            const messages = state.conv.messages.map((m) => {
+              if (m.id !== ev.messageId) return m
+              const steps = [...(m.agentSteps ?? [])]
+              const index = steps.findIndex((x) => x.id === ev.step.id)
+              if (index >= 0) steps[index] = ev.step
+              else steps.push(ev.step)
+              return { ...m, agentSteps: steps }
+            })
+            set({ conv: { ...state.conv, messages }, agentApproval: nextApproval })
+          } else if (nextApproval !== state.agentApproval) set({ agentApproval: nextApproval })
+          break
+        }
+        case 'approval': {
+          set({ agentApproval: ev.approval })
+          break
+        }
         case 'done':
         case 'error':
         case 'aborted': {
@@ -488,14 +514,15 @@ export const useApp = create<AppState>((set, get) => {
           if (nextActive[convId]?.requestId === ev.requestId) delete nextActive[convId]
           if (openingConvId !== convId) clearStashFor(convId)
           requestConv.delete(ev.requestId)
+          const agentApproval = state.agentApproval?.requestId === ev.requestId ? null : state.agentApproval
           const lastRequest = state.lastRequests[convId] ?? state.lastRequest
 
           if (state.conv?.id === convId) {
             clearFlushTimer()
             pending.clear()
-            set({ conv: ev.conversation, streaming: null, activeByConv: nextActive, lastRequest })
+            set({ conv: ev.conversation, streaming: null, activeByConv: nextActive, lastRequest, agentApproval })
           } else {
-            set({ activeByConv: nextActive })
+            set({ activeByConv: nextActive, agentApproval })
           }
           void get().refreshMetas()
           if (ev.type === 'error') {
@@ -508,6 +535,12 @@ export const useApp = create<AppState>((set, get) => {
 
     setSettingsOpen: (open, tab) =>
       set({ settingsOpen: open, ...(tab ? { settingsTab: tab } : {}) }),
-    toggleInspector: () => set({ inspectorOpen: !get().inspectorOpen })
+    toggleInspector: () => set({ inspectorOpen: !get().inspectorOpen }),
+    respondAgentApproval: async (approved) => {
+      const approval = get().agentApproval
+      if (!approval) return
+      set({ agentApproval: null })
+      await window.api.respondAgentApproval(approval.requestId, approval.step.id, approved)
+    }
   }
 })

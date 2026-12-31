@@ -3,6 +3,7 @@ import { useApp } from '@/state/store'
 import { Sidebar } from '@/features/sidebar/Sidebar'
 import { SearchDialog } from '@/features/sidebar/SearchDialog'
 import { ChatView } from '@/features/chat/ChatView'
+import { AgentApprovalDialog } from '@/features/chat/AgentApprovalDialog'
 import { Onboarding } from '@/features/onboarding/Onboarding'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { Toaster } from '@/components/ui/sonner'
@@ -144,6 +145,7 @@ export default function App(): React.ReactElement {
           )}
         </main>
       </div>
+      <AgentApprovalDialog />
       <SettingsDialog />
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <Toaster />

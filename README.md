@@ -1,65 +1,87 @@
 # PureChat
 
-不串提示词的 Windows AI 聊天客户端。只发送你自己写的系统提示词（可为空），绝无隐藏注入；会话之间完全隔离。
+开放式本机 AI Agent Harness（Windows x64）。默认 Agent 模式可以读取项目、搜索内容、写入文件并运行命令；也可以随时切换为无内置提示词、无工具的纯净对话。
 
-![Version](https://img.shields.io/badge/version-1.1.0-2563EB) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-0F172A)
+![Version](https://img.shields.io/badge/version-1.3.0-212121) ![Platform](https://img.shields.io/badge/platform-Windows%20x64-5D5D5D)
 
 ## 下载与安装
 
 前往 [GitHub Releases](https://github.com/plxlaaa/purechat/releases/latest) 下载 `PureChat-Setup-x.y.z.exe` 运行安装（NSIS 安装器，可自选安装目录）。
 
-- **已安装 v1.0.0 的用户**：可直接覆盖安装，或在应用内进入 **设置 → 应用更新 → 检查更新** 一键升级；会话与加密保存的 API Key 都会保留。
-- 首次运行若出现 Windows SmartScreen 提示，点击 **更多信息 → 仍要运行** 即可（安装包未购买商业代码签名证书）。
+- 已安装旧版可直接覆盖安装，或进入 **设置 → 应用更新 → 检查更新** 应用内升级；会话、模式、工作目录与加密保存的 API Key 都会保留。
+- 首次运行若出现 Windows SmartScreen 提示，点击 **更多信息 → 仍要运行**（安装包未购买商业代码签名证书）。
 
-## 核心特性
+## Harness 模式
 
-- **纯净承诺**：不注入任何隐藏 System 提示词；未设置 System 时 `messages` 只有用户/助手对话，参数默认不发送（使用模型默认）
-- **请求检查器（v1.1.0 新增）**：
-  - **实时预览**：边打字边核对将要发送的完整 JSON 请求体，即时显示 `0 条 System 提示词 / 无任何隐藏注入`
-  - **上次实发**：展示实际发出的最后一份请求载荷（auto 回退时展示真实命中的格式），绝不把预览冒充实发
-  - 支持切换预览 Chat Completions / Responses API；API Key 仅经请求头携带，绝不出现在预览 JSON 中
-- **多中转站**：应用内自行配置 Base URL / API Key / 模型列表，支持 `Chat Completions` 与 `Responses API`，`auto` 模式在 404/405 时自动回退
-- **会话隔离与管理**：会话历史只来自当前会话文件；支持流式输出、思考过程折叠、重新生成、导出 Markdown / JSON、侧边栏搜索
-- **每会话独立设置**：system prompt、temperature、max tokens、top_p（留空 = 不发送）
-- **安全存储**：密钥经 Windows DPAPI（`safeStorage`）加密保存在本机，会话仅保存在本机
-- **应用内更新**：`electron-updater` + GitHub Releases，支持检查 / 下载 / 重启安装全流程，默认更新源 `https://github.com/plxlaaa/purechat`
+### Agent（新会话默认）
 
-## 设计与 UI（v1.1.0 重构）
+Agent 使用原生 function calling 执行“模型 → 工具 → 工具结果 → 模型”的多轮循环，单轮任务最多 12 次模型请求。支持 Chat Completions 与 Responses API 的流式工具调用；所选模型及中转站必须支持工具调用。
 
-- **设计工作流**：采用 GitHub 热门 AI UI Skill [`ui-ux-pro-max`](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 进行设计系统选型与规范生成（设计文档见 `design-system/purechat/MASTER.md`）
-- **视觉风格**：**Swiss Minimal（瑞士极简）** —— 单蓝色强调色（浅色 `#2563EB` / 深色 `#60A5FA`）、WCAG AA 对比度、无花哨紫粉渐变、清晰网格层级，支持浅色 / 深色模式
-- **UI 组件库**：`lucian-uxui-prompt` 交互组件（`PromptBox`、`CopyButton`、`ThemeToggle`、`ThinkingShimmer`、`EmptyState` 微交互）+ [shadcn/ui](https://ui.shadcn.com)（Radix UI 原语）+ Tailwind CSS v4 + Lucide Icons
-- **离线字体**：内置 `@fontsource-variable/inter`、`noto-sans-sc`、`jetbrains-mono`，断网也有完整一致的字体与字重表现
-- **快捷键**：`Ctrl+N` 新会话 · `Ctrl+K` 搜索会话 · `Ctrl+B` 折叠/展开侧边栏 · `Ctrl+J` 开关请求检查器 · `Ctrl+,` 设置 · `/` 聚焦输入框
+内置 5 个基础工具：
 
-## 本地开发
+| 工具 | 作用 | 默认执行策略 |
+| --- | --- | --- |
+| `list_dir` | 浏览目录结构 | 自动，只读 |
+| `read_file` | 按行读取 UTF-8 文本 | 自动，只读 |
+| `search_files` | 搜索文件名和文本内容 | 自动，只读 |
+| `write_file` | 创建或完整覆盖文本文件 | 每次弹窗批准 |
+| `run_command` | 在本机工作目录运行命令 | 每次展示完整命令并批准 |
+
+- 默认工作目录为 **文档 / PureChat Workspace**，可在顶栏模式菜单或偏好设置中更改；每个会话也可有自己的工作目录。
+- 文件工具同时进行词法路径与 realpath 检查，阻止 `../` 和已有符号链接逃逸工作目录。
+- 命令在 Windows 上使用 PowerShell，默认 60 秒超时，可调整至最多 120 秒。命令能力不限于文件工具的路径沙箱，因此必须核对后再批准。
+- 拒绝工具不会执行操作，拒绝结果会交还模型；停止生成会终止等待审批与当前命令。
+- 工具参数、状态与结果以可展开卡片显示在回答中，并随会话本地保存。
+
+### 纯净对话
+
+保持原有行为：不添加内置 System、不携带工具，只发送用户填写的 System（可为空）和当前会话的可见历史。旧版本会话没有 `mode` 字段，升级后仍按纯净对话处理。
+
+## 透明与安全
+
+- **请求检查器**：实时预览与上次实发 JSON；Agent 的内置 harness 指令、用户追加指令和工具定义都完整可见，API Key 不出现在预览中。
+- **会话隔离**：不同会话不互带上下文。Agent 当前任务内部的工具 transcript 用于多轮调用；后续新用户轮次以可见对话历史为基础。
+- **多中转站**：应用内配置 Base URL / API Key / 模型列表，`auto` 在 404/405 时从 Chat Completions 回退 Responses。
+- **本地存储**：密钥经 Windows DPAPI（Electron `safeStorage`）加密，会话与配置仅保存在本机。
+- **应用内更新**：`electron-updater` + GitHub Releases，更新源为 `https://github.com/plxlaaa/purechat`。
+
+## 界面与操作
+
+- 顶栏切换 Agent / 纯净对话、选择模型与工作目录；Agent 空态提供项目理解、编码、文件处理和测试建议。
+- 会话分组、置顶、重命名、导出 Markdown / JSON、删除、全文搜索；支持后台流式生成、编辑重发、重新生成、朗读与附件。
+- 快捷键：`Ctrl+N` 新会话 · `Ctrl+K` 搜索 · `Ctrl+B` 侧栏 · `Ctrl+J` 请求检查器 · `Ctrl+,` 设置 · `/` 聚焦输入框。
+- UI 使用 Lucian 微交互、shadcn/ui（Radix）、Tailwind CSS v4 与 Lucide，内置离线中英文字体；设计经 `ui-ux-pro-max` 与 `unslop` 技能校验。
+
+## 开发与验证
 
 ```sh
 npm install
-npm run dev      # 开发模式
-npm test         # 单元测试（含纯净性、buildPreview 一致性、Inspector 组件测试）
+npm run dev
+npx tsc --noEmit -p tsconfig.node.json
+npx tsc --noEmit -p tsconfig.web.json
+npm test
+npm run build
 ```
 
-## 构建 Windows 安装器（在 Linux 上）
+测试覆盖纯净请求兼容、两种 API 的工具调用流解析、工具 transcript 转换、路径边界、真实命令执行、拒绝审批与多轮 Agent loop。发布前还会通过本机模拟中转站在 Electron 中执行“读取目录 → 请求写入 → UI 批准 → 文件落盘 → 最终回答”的端到端测试。
 
-需要 wine 与 xvfb（本仓库附带 `Dockerfile.ci`）：
+## 构建与发布
+
+Linux 构建 Windows 安装器需要 Wine 与 Xvfb（仓库附带 `Dockerfile.ci`）：
 
 ```sh
-npm run dist:win   # 产物在 release/：PureChat-Setup-x.y.z.exe + latest.yml + .blockmap
+npm run dist:win
+GH_TOKEN=<token> ./scripts/release.sh <version>
 ```
 
-## 发布更新
-
-1. 提升 `package.json` 版本号，执行 `npm run dist:win`
-2. 执行 `GH_TOKEN=<token> ./scripts/release.sh <version>` 创建 GitHub Release 并上传三个产物
-3. 用户端应用内检查更新即可收到
+产物位于 `release/`：安装器、`.blockmap` 与 `latest.yml`。
 
 ## 致谢
 
-- [lucian-uxui-prompt](https://github.com/Seokwoooo/lucian-uxui-prompt)（MIT © 2026 Seokwoooo）— 交互组件移植
-- [ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) — UI 设计系统与规范工作流
-- [shadcn/ui](https://ui.shadcn.com)（MIT）— UI 组件基础
-- [Radix UI](https://www.radix-ui.com/)（MIT）、[Tailwind CSS](https://tailwindcss.com/)（MIT）、[Lucide](https://lucide.dev/)（ISC）
+- [lucian-uxui-prompt](https://github.com/Seokwoooo/lucian-uxui-prompt)（MIT）— 交互组件
+- [shadcn/ui](https://ui.shadcn.com)、[Radix UI](https://www.radix-ui.com/)（MIT）
+- [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) — UI 设计工作流
+- [unslop](https://github.com/heydamir/unslop) © Damir Sokolovsky，依据 CC BY 4.0 使用
 
 ## License
 

@@ -1,4 +1,4 @@
-import { Braces, KeyRound, MessageSquare, PanelLeft, Server, ShieldCheck } from 'lucide-react'
+import { Bot, Braces, KeyRound, MessageSquare, PanelLeft, Server, ShieldCheck } from 'lucide-react'
 import { useApp } from '@/state/store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/lucian/EmptyState'
 const STEPS = [
   { icon: Server, step: '1', title: '配置中转站', desc: '填写 Base URL 与 API Key，支持多个中转站并存，密钥经系统加密保存。' },
   { icon: MessageSquare, step: '2', title: '选择 GPT 模型', desc: '一键拉取可用模型，兼容 Chat Completions 与 Codex 反代 Responses 接口。' },
-  { icon: Braces, step: '3', title: '核验纯净请求', desc: '实时预览与上次实发 JSON 并排可查，System 数量和上下文一目了然。' }
+  { icon: Bot, step: '3', title: '使用 Agent 或纯净对话', desc: '默认 Agent 可读取项目、写入文件和运行命令；也可随时切回无工具的纯净对话。' }
 ]
 
 export function Onboarding({
@@ -35,13 +35,13 @@ export function Onboarding({
         >
           <PanelLeft size={16} />
         </Button>
-        <span className="text-[12px] text-ink-3">本地纯净客户端</span>
+        <span className="text-[12px] text-ink-3">开放式本机 AI Harness</span>
       </header>
 
       <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10">
         <EmptyState
           title="欢迎使用 PureChat"
-          desc="为 AI 中转站与 Codex 反代模型打造的纯净对话工作台。不注入隐藏提示词，不跨会话串上下文，每一次请求都能逐字核验。"
+          desc="为 AI 中转站与 Codex 反代模型打造的开放式 Agent 工作台。具备本机工具，也可切换纯净对话；每一次请求都能逐字核验。"
         >
           <Button size="lg" onClick={() => setSettingsOpen(true, 'providers')}>
             <KeyRound /> 添加中转站
@@ -64,7 +64,7 @@ export function Onboarding({
         </div>
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[11.5px] text-ink-3">
-          <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} className="text-mint" /> 0 条内置提示词</span>
+          <span className="inline-flex items-center gap-1.5"><ShieldCheck size={13} className="text-mint" /> Agent 工具写入与命令需批准</span>
           <span>Chat Completions</span>
           <span>Responses API / Codex 反代</span>
           <span>API 由你在应用内自行配置</span>

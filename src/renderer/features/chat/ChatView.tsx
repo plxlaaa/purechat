@@ -4,7 +4,7 @@ import {
   ShieldCheck, SlidersHorizontal, SquarePen
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Conversation } from '@shared/types'
+import type { Conversation, HarnessMode } from '@shared/types'
 import { cn } from '@/lib/utils'
 import { defaultTarget, useApp } from '@/state/store'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ import { MessageList } from './MessageList'
 import { Inspector } from './Inspector'
 import { ModelPicker } from './ModelPicker'
 import type { ParamValues } from './ParamPopover'
+import { ModePicker } from './ModePicker'
 
 type ConvParamPatch = {
   systemPrompt: string
@@ -92,7 +93,7 @@ function ConvSettingsDialog({
       <DialogContent className="max-w-[540px]">
         <DialogTitle>会话参数与 System 提示词</DialogTitle>
         <DialogDescription>
-          仅作用于当前会话。System 提示词留空时不会向接口发送任何 System 消息。
+          {value?.mode === 'agent' ? 'Agent 模式会发送可见的内置 harness 指令；这里填写的内容会追加到其后。' : '仅作用于当前会话。System 提示词留空时不会向接口发送任何 System 消息。'}
         </DialogDescription>
 
         <div className="space-y-4">
@@ -103,13 +104,13 @@ function ConvSettingsDialog({
               rows={5}
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
-              placeholder="留空即 0 条 System 提示词。只有你写在这里的内容才会作为 system 发送。"
+              placeholder={value?.mode === 'agent' ? '可填写追加指令，例如项目约定、回答风格或边界。' : '留空即 0 条 System 提示词。只有你写在这里的内容才会作为 system 发送。'}
               className="font-mono text-xs leading-5"
             />
             <p className={cn('text-[11.5px]', systemPrompt.trim() ? 'text-warn' : 'text-ink-3')}>
               {systemPrompt.trim()
                 ? '当前已自定义 System：每次请求都会携带这条消息'
-                : '当前 0 条 System 提示词，纯净模式'}
+                : value?.mode === 'agent' ? '使用内置 Agent harness；此处可追加自定义指令' : '当前 0 条 System 提示词，纯净模式'}
             </p>
           </div>
 
@@ -156,7 +157,7 @@ function ConvSettingsDialog({
 
           <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-2/70 p-3 text-[12px] leading-5 text-ink-2">
             <ShieldCheck size={15} className="mt-0.5 shrink-0 text-mint" />
-            <span>会话之间上下文完全隔离；除这里填写的 System 外，应用不会注入任何隐藏角色设定或前缀。</span>
+            <span>{value?.mode === 'agent' ? 'Agent 的内置指令与 5 个工具定义会完整显示在请求检查器中；没有额外隐藏前缀。' : '会话之间上下文完全隔离；除这里填写的 System 外，应用不会注入任何隐藏角色设定或前缀。'}</span>
           </div>
         </div>
 
@@ -196,6 +197,13 @@ const SUGGESTIONS = [
   }
 ]
 
+const AGENT_SUGGESTIONS = [
+  { icon: Code2, tag: '项目理解', short: '查看目录，梳理项目结构与入口', prompt: '查看当前工作目录，阅读关键文件，介绍项目结构、主要入口和开发命令' },
+  { icon: ListChecks, tag: '编码助手', short: '检查代码与测试，完成一个小修复', prompt: '检查当前项目的代码和测试，找出一个可以安全修复的问题，修改后运行合适的验证' },
+  { icon: PenLine, tag: '文件处理', short: '查找 Markdown 并整理内容', prompt: '查找工作目录中的 Markdown 文件，概括内容并提出一个清晰的文档索引' },
+  { icon: Lightbulb, tag: '命令验证', short: '运行合适的测试并汇报结果', prompt: '查看项目已有脚本，选择合适的测试或检查命令运行，并汇报真实结果' }
+]
+
 export function ChatView({
   onToggleSidebar,
   sidebarOpen
@@ -223,13 +231,14 @@ export function ChatView({
   const setDraft = (v: string): void => setDrafts((prev) => ({ ...prev, [draftKey]: v }))
 
   const [draftTarget, setDraftTarget] = useState<{ providerId: string | null; model: string | null } | null>(null)
-  const [draftParams, setDraftParams] = useState<ParamValues & { systemPrompt: string }>({
-    systemPrompt: '', temperature: null, maxTokens: null, topP: null
+  const [draftParams, setDraftParams] = useState<ParamValues & { systemPrompt: string; mode: HarnessMode; workspace: string }>({
+    systemPrompt: '', temperature: null, maxTokens: null, topP: null,
+    mode: settings.defaultMode ?? 'agent', workspace: settings.agentWorkspace ?? ''
   })
 
   useEffect(() => {
     setDraftTarget(null)
-    setDraftParams({ systemPrompt: '', temperature: null, maxTokens: null, topP: null })
+    setDraftParams({ systemPrompt: '', temperature: null, maxTokens: null, topP: null, mode: settings.defaultMode ?? 'agent', workspace: settings.agentWorkspace ?? '' })
   }, [draftNonce])
 
   const nowRef = useRef(Date.now())
@@ -248,6 +257,8 @@ export function ChatView({
   const curMaxTok = conv ? conv.maxTokens : draftParams.maxTokens
   const curTopP = conv ? conv.topP : draftParams.topP
   const systemActive = !!draftEffective.trim()
+  const mode: HarnessMode = conv ? conv.mode ?? 'chat' : draftParams.mode
+  const workspace = (conv ? conv.workspace ?? '' : draftParams.workspace) || settings.agentWorkspace || ''
 
   const paramSummary = useMemo(() => {
     const parts: string[] = []
@@ -268,6 +279,8 @@ export function ChatView({
       title: '新会话',
       providerId,
       model,
+      mode: draftParams.mode,
+      workspace: draftParams.workspace || settings.agentWorkspace,
       systemPrompt: draftParams.systemPrompt,
       temperature: draftParams.temperature,
       maxTokens: draftParams.maxTokens,
@@ -277,7 +290,7 @@ export function ChatView({
       createdAt: nowRef.current,
       updatedAt: nowRef.current
     }
-  }, [conv, providerId, model, draftParams])
+  }, [conv, providerId, model, draftParams, settings.agentWorkspace])
 
   const settingsDialogValue = useMemo<Conversation | null>(() => {
     if (conv) return { ...conv, providerId, model }
@@ -287,6 +300,8 @@ export function ChatView({
       title: '新会话',
       providerId,
       model,
+      mode: draftParams.mode,
+      workspace: draftParams.workspace || settings.agentWorkspace,
       systemPrompt: draftParams.systemPrompt,
       temperature: draftParams.temperature,
       maxTokens: draftParams.maxTokens,
@@ -295,7 +310,7 @@ export function ChatView({
       createdAt: nowRef.current,
       updatedAt: nowRef.current
     }
-  }, [conv, providerId, model, draftParams])
+  }, [conv, providerId, model, draftParams, settings.agentWorkspace])
 
   const [convSettingsOpen, setConvSettingsOpen] = useState(false)
   const [manualOpen, setManualOpen] = useState(false)
@@ -318,6 +333,24 @@ export function ChatView({
 
   const handleOpenConvSettings = (): void => setConvSettingsOpen(true)
 
+  const handleModeChange = (nextMode: HarnessMode): void => {
+    if (useApp.getState().conv) void updateConv({ mode: nextMode })
+    else setDraftParams((prev) => ({ ...prev, mode: nextMode }))
+  }
+
+  const handleChooseWorkspace = async (): Promise<void> => {
+    try {
+      const selected = await window.api.chooseAgentWorkspace()
+      if (!selected) return
+      await useApp.getState().saveSettings({ agentWorkspace: selected })
+      if (useApp.getState().conv) await updateConv({ workspace: selected, mode: 'agent' })
+      else setDraftParams((prev) => ({ ...prev, workspace: selected, mode: 'agent' }))
+      toast.success(`Agent 工作目录：${selected}`)
+    } catch (e) {
+      toast.error(String((e as Error).message ?? e))
+    }
+  }
+
   const handleSaveConvSettings = async (patch: ConvParamPatch): Promise<void> => {
     if (useApp.getState().conv) await updateConv(patch)
     else setDraftParams((prev) => ({ ...prev, ...patch }))
@@ -332,7 +365,7 @@ export function ChatView({
         return
       }
       try {
-        current = await window.api.createConversation({ providerId, model })
+        current = await window.api.createConversation({ providerId, model, mode: draftParams.mode, workspace: draftParams.workspace || settings.agentWorkspace })
         const hasParams =
           !!draftParams.systemPrompt.trim() ||
           draftParams.temperature !== null ||
@@ -385,6 +418,7 @@ export function ChatView({
   }
 
   const isEmpty = !conv || conv.messages.length === 0
+  const suggestions = mode === 'agent' ? AGENT_SUGGESTIONS : SUGGESTIONS
 
   const composer = (
     <PromptBox
@@ -394,6 +428,7 @@ export function ChatView({
       disabled={!providerId || !model}
       sendOnEnter={settings.sendOnEnter}
       systemActive={systemActive}
+      mode={mode}
       paramSummary={paramSummary}
       paramsValue={{ temperature: curTemp, maxTokens: curMaxTok, topP: curTopP }}
       onParamsChange={handleParamsChange}
@@ -441,6 +476,14 @@ export function ChatView({
             model={model}
             onSelect={handleSelectModel}
             onManual={() => { setManualModel(model ?? ''); setManualOpen(true) }}
+          />
+
+          <ModePicker
+            mode={mode}
+            workspace={workspace}
+            disabled={!!streaming}
+            onModeChange={handleModeChange}
+            onChooseWorkspace={() => void handleChooseWorkspace()}
           />
 
           {conv && conv.messages.length > 0 && (
@@ -530,11 +573,11 @@ export function ChatView({
               <div className="w-full max-w-[768px]">
                 <EmptyState
                   title="有什么可以帮忙的？"
-                  desc="0 条内置 System 提示词 · 会话相互隔离 · 请求逐字可核验"
+                  desc={mode === 'agent' ? '默认 Agent harness · 5 个本机工具 · 写入与命令需你批准' : '0 条内置 System 提示词 · 会话相互隔离 · 请求逐字可核验'}
                 />
                 <div className="mt-7">{composer}</div>
                 <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <button
                       key={s.tag}
                       type="button"
@@ -563,7 +606,7 @@ export function ChatView({
                 <div className="mx-auto w-full max-w-[768px]">
                   {composer}
                   <p className="mt-2 text-center text-[11px] text-ink-3">
-                    只发送你写的内容与当前会话历史 · 不含隐藏提示词
+                    {mode === 'agent' ? 'Agent 会自动调用只读工具 · 写入文件与运行命令需逐次批准' : '只发送你写的内容与当前会话历史 · 不含隐藏提示词'}
                   </p>
                 </div>
               </div>

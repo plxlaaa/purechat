@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft, Check, Download, Eye, EyeOff, Info, Loader2, Pencil, Plus,
-  RefreshCw, Server, ShieldCheck, SlidersHorizontal, Trash2
+  FolderOpen, RefreshCw, Server, ShieldCheck, SlidersHorizontal, Trash2
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ApiFormat, Provider } from '@shared/types'
@@ -371,6 +371,34 @@ function PreferencesTab(): React.ReactElement {
       </div>
 
       <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label htmlFor="pref-default-mode" className="text-[13.5px] text-ink">新会话默认模式</Label>
+            <div className="mt-1 text-xs leading-5 text-ink-3">Agent 具备本机工具；纯净对话不注入提示词或工具</div>
+          </div>
+          <Select value={settings.defaultMode ?? 'agent'} onValueChange={(v) => void saveSettings({ defaultMode: v as 'agent' | 'chat' })}>
+            <SelectTrigger id="pref-default-mode" className="h-9 w-[144px]" aria-label="新会话默认模式"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="agent">Agent（推荐）</SelectItem>
+              <SelectItem value="chat">纯净对话</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <Separator className="my-4" />
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <Label className="text-[13.5px] text-ink">Agent 默认工作目录</Label>
+            <div className="mt-1 break-all text-xs leading-5 text-ink-3">{settings.agentWorkspace || '文档 / PureChat Workspace'}</div>
+          </div>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => {
+            void window.api.chooseAgentWorkspace().then(async (dir) => {
+              if (dir) { await saveSettings({ agentWorkspace: dir }); toast.success('默认工作目录已保存') }
+            }).catch((e) => toast.error(String((e as Error).message ?? e)))
+          }}><FolderOpen /> 选择目录</Button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-line bg-surface p-4">
         <div className="text-[13px] font-semibold text-ink">键盘快捷键</div>
         <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-2.5 max-[600px]:grid-cols-1">
           {SHORTCUTS.map(([label, key]) => (
@@ -474,7 +502,7 @@ function UpdateTab(): React.ReactElement {
 function AboutTab(): React.ReactElement {
   const appInfo = useApp((s) => s.appInfo)
   const promises = [
-    '只发送你自己写的系统提示词（可为空），绝无内置或隐藏注入',
+    'Agent 与纯净对话可切换，harness 指令和工具定义全部公开可核验',
     '会话之间完全隔离，互不携带其它会话上下文',
     '请求检查器提供实时预览与上次实发 JSON，随时逐字核验',
     '密钥与会话仅存本机，Windows 下密钥经 DPAPI 系统级加密'
@@ -487,13 +515,13 @@ function AboutTab(): React.ReactElement {
           <div className="text-[16px] font-semibold text-ink">
             PureChat 客户端 <span className="ml-1 font-mono text-xs font-normal text-ink-3">v{appInfo.version}</span>
           </div>
-          <div className="mt-0.5 text-xs text-ink-2">为 AI 中转站与 Codex 反代模型打造的纯净 Windows 客户端</div>
+          <div className="mt-0.5 text-xs text-ink-2">为 AI 中转站与 Codex 反代模型打造的开放式本机 Agent harness</div>
         </div>
       </div>
 
       <div className="rounded-xl border border-line bg-surface p-4">
         <div className="mb-2.5 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-          <ShieldCheck size={15} className="text-mint" /> 纯净承诺
+          <ShieldCheck size={15} className="text-mint" /> 开放与透明
         </div>
         <div className="space-y-2">
           {promises.map((t) => (
@@ -556,6 +584,7 @@ export function SettingsDialog(): React.ReactElement {
   const tab = useApp((s) => s.settingsTab)
   const appInfo = useApp((s) => s.appInfo)
   const setSettingsOpen = useApp((s) => s.setSettingsOpen)
+  const currentMode = useApp((s) => s.conv ? s.conv.mode ?? 'chat' : s.settings.defaultMode)
 
   return (
     <Dialog open={open} onOpenChange={(o) => setSettingsOpen(o)}>
@@ -575,9 +604,9 @@ export function SettingsDialog(): React.ReactElement {
             </TabsList>
             <div className="mt-auto rounded-xl border border-line bg-surface p-2.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <ShieldCheck size={13} className="text-mint" /> 纯净模式
+                <ShieldCheck size={13} className="text-mint" /> {currentMode === 'agent' ? 'Agent Harness' : '纯净对话'}
               </div>
-              <p className="mt-1 text-[11px] leading-4 text-ink-3">0 条内置 System 提示词</p>
+              <p className="mt-1 text-[11px] leading-4 text-ink-3">{currentMode === 'agent' ? '5 个工具 · 写操作需批准' : '0 条内置 System 提示词'}</p>
             </div>
           </div>
 
@@ -588,7 +617,7 @@ export function SettingsDialog(): React.ReactElement {
               </TabShell>
             </TabsContent>
             <TabsContent value="preferences" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
-              <TabShell title="偏好设置" desc="外观、发送快捷键与启动更新检查行为。">
+              <TabShell title="偏好设置" desc="外观、Agent 默认模式、工作目录与更新检查行为。">
                 <PreferencesTab />
               </TabShell>
             </TabsContent>
@@ -598,7 +627,7 @@ export function SettingsDialog(): React.ReactElement {
               </TabShell>
             </TabsContent>
             <TabsContent value="about" className="mt-0 flex min-h-0 flex-1 flex-col outline-none">
-              <TabShell title="关于 PureChat" desc="纯净、透明、可核验的本地 AI 对话客户端。">
+              <TabShell title="关于 PureChat" desc="开放、透明、可扩展的本机 AI Agent harness。">
                 <AboutTab />
               </TabShell>
             </TabsContent>

@@ -9,6 +9,7 @@ import { CopyButton } from '@/components/lucian/CopyButton'
 import { ThinkingShimmer } from '@/components/lucian/ThinkingShimmer'
 import { Logo } from '@/components/Logo'
 import { Markdown } from './Markdown'
+import { AgentActivity } from './AgentActivity'
 
 function speakText(text: string, onDone: () => void): void {
   if (!('speechSynthesis' in window)) return
@@ -168,6 +169,8 @@ function AssistantItem({
         </div>
       ) : null}
 
+      {m.agentSteps?.length ? <AgentActivity steps={m.agentSteps} /> : null}
+
       {m.content ? (
         <div className="mt-1.5">
           <Markdown content={m.content} />
@@ -204,7 +207,7 @@ function AssistantItem({
         </div>
       )}
 
-      {!isStreaming && (m.content || m.error) && (
+      {!isStreaming && (m.content || m.error || m.agentSteps?.length) && (
         <div className="mt-2 flex items-center gap-0.5">
           {m.content ? <CopyButton text={m.content} /> : null}
           <button
@@ -254,6 +257,8 @@ export function MessageList(): React.ReactElement {
   const last = messages[messages.length - 1]
   const lastContent = last?.content ?? ''
   const lastReasoning = last?.reasoning ?? ''
+  const lastStepCount = last?.agentSteps?.length ?? 0
+  const lastStepStatus = last?.agentSteps?.at(-1)?.status ?? ''
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -274,7 +279,7 @@ export function MessageList(): React.ReactElement {
 
   useEffect(() => {
     if (stick.current) scrollToBottom(false)
-  }, [messages.length, lastContent, lastReasoning])
+  }, [messages.length, lastContent, lastReasoning, lastStepCount, lastStepStatus])
 
   useEffect(() => {
     return () => {

@@ -29,7 +29,7 @@ const api = {
     ipcRenderer.invoke('conversations:getState', id),
   searchConversations: (query: string): Promise<ConversationSearchResult[]> =>
     ipcRenderer.invoke('conversations:search', query),
-  createConversation: (partial?: { providerId?: string | null; model?: string | null }): Promise<Conversation> =>
+  createConversation: (partial?: { providerId?: string | null; model?: string | null; mode?: 'agent' | 'chat'; workspace?: string }): Promise<Conversation> =>
     ipcRenderer.invoke('conversations:create', partial),
   updateConversation: (conv: Conversation): Promise<Conversation> =>
     ipcRenderer.invoke('conversations:update', conv),
@@ -42,6 +42,9 @@ const api = {
   editMessage: (convId: string, messageId: string, text: string): Promise<{ requestId: string }> =>
     ipcRenderer.invoke('chat:edit', convId, messageId, text),
   abort: (requestId: string): Promise<void> => ipcRenderer.invoke('chat:abort', requestId),
+  respondAgentApproval: (requestId: string, stepId: string, approved: boolean): Promise<void> =>
+    ipcRenderer.invoke('agent:approval', requestId, stepId, approved),
+  chooseAgentWorkspace: (): Promise<string | null> => ipcRenderer.invoke('agent:chooseWorkspace'),
   previewRequest: (
     conv: Conversation | null,
     draftText?: string,

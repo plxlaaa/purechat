@@ -134,6 +134,7 @@ export function Inspector({ draftText, effectiveConv, onOpenConvSettings }: Prop
     : formatOverride ?? preview?.format ?? 'chat'
   const providerName = showingSent ? '' : preview?.providerName ?? ''
   const autoFallback = showingSent ? false : !!preview?.autoFallback
+  const agentRequest = Array.isArray(body.tools)
 
   const jsonText = useMemo(() => JSON.stringify(body, null, 2), [body])
   const highlighted = useMemo(() => highlightJson(jsonText), [jsonText])
@@ -272,7 +273,7 @@ export function Inspector({ draftText, effectiveConv, onOpenConvSettings }: Prop
                 )}
               </div>
               <div className="mt-1 pl-[23px] text-[11.5px] text-ink-3">
-                {stats.n === 0 ? '无任何隐藏注入' : '仅来自当前会话设置'}
+                {agentRequest ? `Agent harness${stats.systemTexts.length ? ' + 会话追加指令' : ''} · ${Array.isArray(body.tools) ? body.tools.length : 0} 个工具` : stats.n === 0 ? '无任何隐藏注入' : '仅来自当前会话设置'}
               </div>
               {stats.systemTexts.length > 0 && (
                 <div className="mt-2 line-clamp-2 rounded-lg bg-surface-2 p-2 font-mono text-[10.5px] leading-4 text-ink-2">
@@ -316,7 +317,7 @@ export function Inspector({ draftText, effectiveConv, onOpenConvSettings }: Prop
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11.5px] font-medium text-ink-2">接口格式</div>
-                  <div className="mt-0.5 truncate text-[10.5px] text-ink-3">{sampleSummary}</div>
+                  <div className="mt-0.5 truncate text-[10.5px] text-ink-3">{sampleSummary}{agentRequest ? ` · ${(body.tools as unknown[]).length} tools` : ''}</div>
                 </div>
                 <Select
                   value={selectedFormat}

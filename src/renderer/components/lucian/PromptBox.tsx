@@ -11,6 +11,7 @@ interface Props {
   disabled: boolean
   sendOnEnter: boolean
   systemActive: boolean
+  mode?: 'agent' | 'chat'
   paramSummary?: string
   paramsValue?: ParamValues
   onChange: (v: string) => void
@@ -26,6 +27,7 @@ export function PromptBox({
   disabled,
   sendOnEnter,
   systemActive,
+  mode = 'chat',
   paramSummary,
   paramsValue,
   onChange,
@@ -193,7 +195,7 @@ export function PromptBox({
             title={systemActive ? '已设置会话 System Prompt（点击编辑）' : '未设置 System Prompt（点击设置）'}
           >
             <ShieldCheck size={13} className={cn('shrink-0', systemActive ? 'text-warn' : 'text-mint')} />
-            <span>{systemActive ? 'System · 已自定义' : '纯净 · 无 System'}</span>
+            <span>{mode === 'agent' ? (systemActive ? 'Agent · 追加指令' : 'Agent · 5 工具') : systemActive ? 'System · 已自定义' : '纯净 · 无 System'}</span>
           </button>
 
           {onParamsChange ? (

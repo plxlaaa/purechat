@@ -1,5 +1,6 @@
 export type ApiFormat = 'auto' | 'chat' | 'responses'
 export type ResolvedFormat = 'chat' | 'responses'
+export type HarnessMode = 'agent' | 'chat'
 
 export interface Provider {
   id: string
@@ -11,6 +12,26 @@ export interface Provider {
   createdAt: number
 }
 
+export type AgentToolName = 'list_dir' | 'read_file' | 'search_files' | 'write_file' | 'run_command'
+export type AgentStepStatus = 'awaiting_approval' | 'running' | 'done' | 'error' | 'rejected'
+
+export interface AgentToolCall {
+  id: string
+  name: string
+  arguments: string
+}
+
+export interface AgentStep {
+  id: string
+  name: AgentToolName | string
+  arguments: string
+  status: AgentStepStatus
+  summary?: string
+  output?: string
+  startedAt: number
+  finishedAt?: number
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -19,6 +40,7 @@ export interface ChatMessage {
   createdAt: number
   model?: string
   error?: string
+  agentSteps?: AgentStep[]
 }
 
 export interface Conversation {
@@ -26,6 +48,10 @@ export interface Conversation {
   title: string
   providerId: string | null
   model: string | null
+  /** Missing on pre-harness conversations: those intentionally remain pure chat. */
+  mode?: HarnessMode
+  /** Absolute local working directory used by Agent tools. */
+  workspace?: string
   systemPrompt: string
   temperature: number | null
   maxTokens: number | null
@@ -60,6 +86,8 @@ export interface Settings {
   autoCheckUpdate: boolean
   sendOnEnter: boolean
   chatFontSize: number
+  defaultMode: HarnessMode
+  agentWorkspace: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -67,7 +95,9 @@ export const DEFAULT_SETTINGS: Settings = {
   updateFeedUrl: 'https://github.com/plxlaaa/purechat',
   autoCheckUpdate: true,
   sendOnEnter: true,
-  chatFontSize: 15.5
+  chatFontSize: 15.5,
+  defaultMode: 'agent',
+  agentWorkspace: ''
 }
 
 export interface RequestPayload {
@@ -82,6 +112,16 @@ export interface RequestPreview {
   body: Record<string, unknown>
   providerName: string
   autoFallback: boolean
+  mode?: HarnessMode
+  workspace?: string
+  toolCount?: number
+}
+
+export interface AgentApprovalRequest {
+  requestId: string
+  messageId: string
+  conversationId: string
+  step: AgentStep
 }
 
 export type ChatEvent =
@@ -89,6 +129,8 @@ export type ChatEvent =
   | { requestId: string; type: 'request'; payload: RequestPayload }
   | { requestId: string; type: 'delta'; messageId: string; text: string }
   | { requestId: string; type: 'reasoning'; messageId: string; text: string }
+  | { requestId: string; type: 'tool'; messageId: string; step: AgentStep }
+  | { requestId: string; type: 'approval'; approval: AgentApprovalRequest }
   | { requestId: string; type: 'done'; conversation: Conversation }
   | { requestId: string; type: 'error'; messageId: string; message: string; conversation: Conversation }
   | { requestId: string; type: 'aborted'; conversation: Conversation }
